@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data: blob:; media-src blob:; worker-src blob:; form-action 'none'; base-uri 'none'">
+<title>Clipfit</title>
+<meta name="claude:search" content="A video resizer for social media. Pick a video from your phone, choose TikTok, Reels, Shorts, Status, Story, feed or X, fit it to that shape with a blurred background, crop or bars, trim it and save an MP4. A pink page with a large live preview. Also called a video cropper, reframer or aspect ratio changer.">
+<meta name="description" content="Make your video the right shape and length for TikTok, Reels, Shorts, WhatsApp Status and X. Free, no upload, no watermark.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff8db5' d='M0 0h32v32H0z'/%3E%3Cpath fill='%231737d1' d='M10 4h12v24H10z'/%3E%3Cpath fill='%23fff' d='M10 12h12v8H10z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Clipfit</h1>
+  <p>Make your video fit the app you're posting to. It's edited on your device and never uploaded.</p>
+</header>
+<main>
+  <div class="stage">
+    <canvas id="view" role="img" aria-label="Preview of the finished video"></canvas>
+    <button id="play" hidden>Play</button>
+    <p id="note">Sample picture</p>
+  </div>
+  <div class="panel">
+    <label class="pick"><input type="file" id="file" accept="video/*"><span id="picktext">Choose a video</span></label>
+    <fieldset><legend>Where is it going?</legend><div id="targets" class="chips"></div><p id="spec"></p></fieldset>
+    <fieldset><legend>How should it fit?</legend><div id="fits" class="chips three"></div>
+      <label id="slide" hidden>Move the crop <input type="range" id="focus" min="0" max="100" value="50"></label>
+    </fieldset>
+    <fieldset id="trim" hidden><legend>Trim</legend>
+      <div class="cut"><label for="from">Start</label><button data-cut="from" data-by="-1" aria-label="Start one second earlier">−</button><input type="range" id="from" min="0" step="0.1" value="0"><button data-cut="from" data-by="1" aria-label="Start one second later">+</button><output id="fromtext" for="from"></output></div>
+      <div class="cut"><label for="to">End</label><button data-cut="to" data-by="-1" aria-label="End one second earlier">−</button><input type="range" id="to" min="0" step="0.1" value="0"><button data-cut="to" data-by="1" aria-label="End one second later">+</button><output id="totext" for="to"></output></div>
+      <p id="length"></p><button id="shorten" hidden></button>
+    </fieldset>
+    <div class="go">
+      <button id="make" class="main" disabled>Make video</button>
+      <div id="working" hidden><progress id="bar" max="1" value="0"></progress><button id="cancel">Cancel</button></div>
+      <div id="done" hidden><button id="share" class="main" hidden>Share to an app</button><button id="save" class="main">Save video</button></div>
+      <p id="status" role="status"></p>
+    </div>
+  </div>
+</main>
+<footer>
+  <p>Only post videos you made or have permission to use.</p>
+  <p>Length limits were checked in December 2026. Apps change them, and some accounts get longer or shorter ones.</p>
+  <p>Video handling by <a href="https://mediabunny.dev">Mediabunny</a>.</p>
+</footer>
+<script src="app.js"></script>
+<script src="vendor/mediabunny.js" async id="lib"></script>
+</body>
+</html>
