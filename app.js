@@ -366,7 +366,7 @@
   }
   const tick = () => {
     follow();
-    draw();
+    if (!video.seeking && parts().some(([s, e]) => video.currentTime >= s - 0.01 && video.currentTime < e)) draw();
     movePlayhead();
     if (!video.paused) requestAnimationFrame(tick);
   };
