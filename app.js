@@ -1,7 +1,7 @@
 {
   const $ = (id) => document.getElementById(id);
   // max = seconds. Where published limits differ, this is the shorter, safer one.
-  const TARGETS = [
+  const VIDEO = [
     { id: 'tiktok', name: 'TikTok', w: 1080, h: 1920, max: 600 },
     { id: 'reels', name: 'Instagram Reel', w: 1080, h: 1920, max: 180 },
     { id: 'story', name: 'Instagram Story', w: 1080, h: 1920, max: 60 },
@@ -11,12 +11,33 @@
     { id: 'facebook', name: 'Facebook Reel', w: 1080, h: 1920, max: 90 },
     { id: 'x', name: 'X', w: 1280, h: 720, max: 140 },
     { id: 'square', name: 'Square', w: 1080, h: 1080 },
+    { id: 'own', name: 'Keep my shape' },
   ];
-  const FITS = [{ id: 'blur', name: 'Blur edges' }, { id: 'crop', name: 'Crop' }, { id: 'bars', name: 'Black bars' }];
+  // mb = largest GIF the platform takes from a free account.
+  const GIF = [
+    { id: 'x-gif', name: 'X', mb: 5 },
+    { id: 'x-web', name: 'X on a computer', mb: 15 },
+    { id: 'whatsapp', name: 'WhatsApp chat', mb: 16 },
+    { id: 'facebook-gif', name: 'Facebook', mb: 8 },
+    { id: 'discord', name: 'Discord', mb: 20 },
+    { id: 'small', name: 'Small file', mb: 1 },
+  ];
+  const KINDS = [{ id: 'video', name: 'Video' }, { id: 'gif', name: 'GIF' }];
+  const FITS = [{ id: 'blur', name: 'Blurred picture' }, { id: 'bars', name: 'Black bars' }];
+  const SHAPES = [{ id: 'free', name: 'Free' }, { id: '9:16', name: '9:16' }, { id: '4:5', name: '4:5' }, { id: '1:1', name: '1:1' }, { id: '16:9', name: '16:9' }];
+  const PACES = [{ id: 'fast', name: 'Speed it up' }, { id: 'keep', name: 'Show fewer frames' }];
   const MAX_BYTES = 250e6; // the finished file is held in memory, and phones have little
 
-  let target = TARGETS[0];
+  const chosen = { video: VIDEO[0], gif: GIF[0] };
+  let kind = 'video';
   let fit = 'blur';
+  let shape = 'free';
+  let pace = 'fast';
+  let crop = null; // in pixels of the original picture; null means all of it
+  let editing = false;
+  let from = 0;
+  let to = 0;
+  let cuts = [];
   let file = null;
   let job = null;
   let result = null;
@@ -44,20 +65,19 @@
     const sc = small.getContext('2d');
     const mc = mid.getContext('2d');
     for (const c of [sc, mc]) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
-    const cover = (c, w, h, sw, sh, draw, at) => {
+    const cover = (c, w, h, sw, sh, draw) => {
       const k = Math.max(w / sw, h / sh);
-      draw(c, (w - sw * k) * at, (h - sh * k) * at, sw * k, sh * k);
+      draw(c, (w - sw * k) / 2, (h - sh * k) / 2, sw * k, sh * k);
     };
-    return (ctx, sw, sh, draw, mode, at) => {
+    return (ctx, sw, sh, draw, mode) => {
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, W, H);
-      if (mode === 'crop') return cover(ctx, W, H, sw, sh, draw, at);
       const k = Math.min(W / sw, H / sh);
       const w = Math.round(sw * k);
       const h = Math.round(sh * k);
       if (mode === 'blur' && (W - w > 1 || H - h > 1)) {
         // Shrinking then enlarging is a blur that works in every browser and is quick on phones.
-        cover(mc, mid.width, mid.height, sw, sh, draw, 0.5);
+        cover(mc, mid.width, mid.height, sw, sh, draw);
         sc.drawImage(mid, 0, 0, small.width, small.height);
         mc.drawImage(small, 0, 0, mid.width, mid.height);
         ctx.drawImage(mid, 0, 0, W, H);
@@ -93,47 +113,200 @@
     c.fillStyle = '#e02463'; c.beginPath(); c.arc(666, 264, 38, Math.PI, 0); c.fill();
   }
 
-  let frame;
-  function draw() {
-    if (file && video.readyState >= 2) frame(view.getContext('2d'), video.videoWidth, video.videoHeight, (c, x, y, w, h) => c.drawImage(video, x, y, w, h), fit, $('focus').value / 100);
-    else if (!file) frame(view.getContext('2d'), 1280, 720, (c, x, y, w, h) => c.drawImage(sample, x, y, w, h), fit, $('focus').value / 100);
+  const picture = () => (file && video.videoWidth ? { el: video, W: video.videoWidth, H: video.videoHeight } : { el: sample, W: 1280, H: 720 });
+  const area = () => { const { W, H } = picture(); return crop || { x: 0, y: 0, w: W, h: H }; };
+  const even = (n) => Math.max(2, Math.round(n / 2) * 2);
+  const parts = () => Core.keptParts(from, to, cuts);
+
+  function outSize() {
+    const t = chosen[kind];
+    if (kind === 'video' && t.w) return { w: t.w, h: t.h };
+    const a = area();
+    const k = Math.min(1920 / Math.max(a.w, a.h), Math.max(1, 480 / Math.max(a.w, a.h)));
+    return { w: even(a.w * k), h: even(a.h * k) };
   }
 
-  const from = () => +$('from').value;
-  const to = () => +$('to').value;
+  let frame, frameSize;
+  function draw() {
+    const { el, W, H } = picture();
+    if (el === video && video.readyState < 2) return;
+    const a = editing ? { x: 0, y: 0, w: W, h: H } : area();
+    frame(view.getContext('2d'), a.w, a.h, (c, x, y, w, h) => c.drawImage(el, a.x, a.y, a.w, a.h, x, y, w, h), fit);
+  }
+
+  function drawBox() {
+    $('box').hidden = !editing;
+    if (!editing) return;
+    const { W, H } = picture();
+    const pc = (n, of) => `${(n / of) * 100}%`;
+    Object.assign($('box').style, { left: pc(crop.x, W), top: pc(crop.y, H), width: pc(crop.w, W), height: pc(crop.h, H) });
+    for (const h of $('box').children) h.hidden = shape !== 'free' && h.dataset.h.length === 1;
+  }
 
   function update() {
-    if (view.width !== target.w / 2 || view.height !== target.h / 2) {
-      view.width = target.w / 2;
-      view.height = target.h / 2;
-      frame = makeFrame(view.width, view.height);
+    const { W, H } = picture();
+    const out = outSize();
+    const k = editing ? Math.min(1, 960 / Math.max(W, H)) : Math.min(1, 960 / Math.max(out.w, out.h));
+    const size = editing ? [even(W * k), even(H * k)] : [even(out.w * k), even(out.h * k)];
+    if (frameSize !== size.join()) {
+      frameSize = size.join();
+      [view.width, view.height] = size;
+      frame = makeFrame(...size);
     }
-    for (const b of $('targets').children) b.setAttribute('aria-pressed', b.dataset.id === target.id);
-    for (const b of $('fits').children) b.setAttribute('aria-pressed', b.dataset.id === fit);
-    $('spec').textContent = `${target.w} × ${target.h}${target.max ? `, up to ${words(target.max)}` : ''}`;
-    $('slide').hidden = fit !== 'crop';
-    const len = to() - from();
-    $('fromtext').textContent = clock(from());
-    $('totext').textContent = clock(to());
-    const over = target.max && len > target.max + 0.05;
-    $('length').textContent = `${clock(len)} long${over ? `. ${target.name} may cut it at ${words(target.max)}.` : ''}`;
+    const gif = kind === 'gif';
+    const t = chosen[kind];
+    const press = (id, on) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.id === on); };
+    for (const b of $('targets').children) b.hidden = b.dataset.kind !== kind;
+    press('targets', t.id); press('kinds', kind); press('fits', fit); press('shapes', shape); press('paces', pace);
+    $('spec').textContent = gif ? `Up to ${t.mb} MB. TikTok, Instagram, YouTube and WhatsApp Status don't take GIFs, so use Video for those.`
+      : t.w ? `${out.w} × ${out.h}${t.max ? `, up to ${words(t.max)}` : ''}` : `${out.w} × ${out.h}, the shape of your video or crop`;
+    $('crop').hidden = editing;
+    $('cropping').hidden = !editing;
+    $('crop').textContent = crop ? 'Change the crop' : 'Crop the picture';
+    const a = area();
+    $('fitting').hidden = gif || Math.abs(a.w / a.h - out.w / out.h) < 0.01;
+    $('pace').hidden = !gif || !file;
+    const len = Core.total(parts());
+    const over = !gif && t.max && len > t.max + 0.05;
+    $('length').textContent = len < 0.1 ? 'Nothing is left. Make a cut shorter.' : `${clock(len)} long${cuts.length ? ' after cuts' : ''}${over ? `. ${t.name} may cut it at ${words(t.max)}.` : ''}`;
     $('shorten').hidden = !over;
-    $('shorten').textContent = `Shorten to ${words(target.max)}`;
-    $('make').disabled = !file || !!job;
+    $('shorten').textContent = `Shorten to ${words(t.max)}`;
+    $('make').textContent = gif ? 'Make GIF' : 'Make video';
+    $('make').disabled = !file || !!job || len < 0.1 || $('trim').hidden;
+    drawStrip();
+    for (const r of document.querySelectorAll('.cut')) r.refresh();
+    drawBox();
     draw();
   }
+
+  function drawStrip() {
+    const d = video.duration || 1;
+    $('strip').replaceChildren(...parts().map(([s, e]) => {
+      const b = document.createElement('b');
+      b.style.left = `${(s / d) * 100}%`;
+      b.style.width = `${((e - s) / d) * 100}%`;
+      return b;
+    }), playhead);
+    movePlayhead();
+  }
+  const playhead = document.createElement('u');
+  const movePlayhead = () => { playhead.style.left = `${(video.currentTime / (video.duration || 1)) * 100}%`; };
+
+  // One line with a slider and one-second buttons. get and set work in seconds.
+  function row(id, label, get, set) {
+    const el = document.createElement('div');
+    el.className = 'cut';
+    const name = Object.assign(document.createElement('label'), { htmlFor: id, textContent: label });
+    const range = Object.assign(document.createElement('input'), { type: 'range', id, min: 0, step: 0.1, max: $('ends').dataset.max });
+    const text = document.createElement('output');
+    const put = (v) => { set(Math.min(Math.max(0, v), +range.max)); video.pause(); video.currentTime = Math.max(0.001, get()); changed(); };
+    const step = (sign, by) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: sign, onclick: () => put(get() + by) });
+      b.setAttribute('aria-label', `${label} one second ${by < 0 ? 'earlier' : 'later'}`);
+      return b;
+    };
+    range.oninput = () => put(+range.value);
+    el.append(name, step('−', -1), range, step('+', 1), text);
+    el.refresh = () => { range.value = get(); text.textContent = clock(get()); };
+    return el;
+  }
+
+  function buildRows() {
+    const GAP = 0.3;
+    const max = +$('ends').dataset.max;
+    $('ends').replaceChildren(
+      row('from', 'Start', () => from, (v) => { from = Math.max(0, Math.min(v, to - GAP)); }),
+      row('to', 'End', () => to, (v) => { to = Math.min(max, Math.max(v, from + GAP)); }));
+    $('cuts').replaceChildren(...cuts.map((c, i) => {
+      const el = document.createElement('div');
+      el.className = 'part';
+      el.append(`Cut ${i + 1}`,
+        row(`cut${i}a`, 'From', () => c.a, (v) => { c.a = Math.max(0, Math.min(v, c.b - 0.1)); }),
+        row(`cut${i}b`, 'To', () => c.b, (v) => { c.b = Math.min(max, Math.max(v, c.a + 0.1)); }),
+        Object.assign(document.createElement('button'), { type: 'button', textContent: 'Put this part back', onclick: () => { cuts.splice(i, 1); buildRows(); changed(); } }));
+      return el;
+    }));
+  }
+
+  $('addcut').onclick = () => {
+    // Start from where the video is paused, if that is somewhere in the middle.
+    const list = parts();
+    const now = video.currentTime;
+    const [s, e] = list.find(([x, y]) => now > x + 0.2 && now < y - 0.2) || list.reduce((m, p) => (p[1] - p[0] > m[1] - m[0] ? p : m), list[0] || [from, to]);
+    const inside = now > s + 0.2 && now < e - 0.2;
+    const len = (e - s) / 4;
+    const a = inside ? now : s + (e - s) * 0.375;
+    cuts.push({ a, b: Math.min(a + len, e) });
+    buildRows();
+    video.pause();
+    video.currentTime = a;
+    changed();
+  };
+  $('strip').onpointerdown = (e) => {
+    const r = $('strip').getBoundingClientRect();
+    video.currentTime = Math.min(Math.max(0.001, ((e.clientX - r.left) / r.width) * video.duration), video.duration - 0.05);
+  };
+
+  const ratio = () => { if (shape === 'free') return null; const [a, b] = shape.split(':'); return a / b; };
+  for (const h of ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']) {
+    const i = document.createElement('i');
+    i.dataset.h = h;
+    $('box').append(i);
+  }
+  const moveBox = (start, handle, dx, dy) => {
+    const { W, H } = picture();
+    const small = (48 * W) / view.clientWidth; // never smaller than a fingertip can grab
+    crop = Core.dragBox(start, handle, dx, dy, W, H, ratio(), small);
+    result = null;
+    drawBox();
+  };
+  $('box').onpointerdown = (e) => {
+    e.preventDefault();
+    $('box').focus();
+    $('box').setPointerCapture(e.pointerId);
+    const handle = e.target.dataset.h || 'move';
+    const start = crop;
+    const k = picture().W / view.clientWidth;
+    $('box').onpointermove = (m) => moveBox(start, handle, (m.clientX - e.clientX) * k, (m.clientY - e.clientY) * k);
+    $('box').onpointerup = $('box').onpointercancel = () => { $('box').onpointermove = null; };
+  };
+  $('box').onkeydown = (e) => {
+    const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key] || [];
+    if (dx === undefined) return;
+    e.preventDefault();
+    const k = picture().W / 100;
+    moveBox(crop, e.shiftKey ? 'se' : 'move', dx * k, dy * k);
+  };
+  $('crop').onclick = () => {
+    const { W, H } = picture();
+    editing = true;
+    if (!crop) { crop = Core.fitBox(W, H, ratio()); if (shape === 'free') crop = { x: W * 0.1, y: H * 0.1, w: W * 0.8, h: H * 0.8 }; }
+    changed();
+    view.scrollIntoView({ block: 'nearest' });
+  };
+  $('cropped').onclick = () => { editing = false; changed(); };
+  $('uncrop').onclick = () => { editing = false; crop = null; changed(); };
 
   // Any change makes the finished file out of date.
   function changed() {
     result = null;
     $('done').hidden = true;
     $('make').hidden = false;
+    $('gif').hidden = true;
     $('status').textContent = '';
     update();
   }
 
+  function reset() {
+    crop = null;
+    editing = false;
+    cuts = [];
+    from = to = 0;
+  }
+
   function fail(message) {
     file = null;
+    reset();
     video.pause();
     video.removeAttribute('src');
     $('trim').hidden = $('play').hidden = true;
@@ -152,13 +325,14 @@
     url = URL.createObjectURL(f);
     file = f;
     video.pause();
+    $('play').textContent = 'Play'; // loading drops the pause event
     video.src = url;
     video.load();
     $('picktext').textContent = `${f.name.length > 28 ? f.name.slice(0, 25) + '…' : f.name} (change)`;
     $('picktext').parentElement.classList.add('has');
     $('note').hidden = true;
     $('trim').hidden = true;
-    $('focus').value = 50;
+    reset();
     changed();
     $('make').disabled = true;
     $('status').textContent = 'Opening your video…';
@@ -173,67 +347,98 @@
   };
   function ready() {
     const d = Math.max(0.1, Math.floor(video.duration * 10) / 10);
-    for (const id of ['from', 'to']) $(id).max = d;
-    $('from').value = 0;
-    $('to').value = d;
+    $('ends').dataset.max = d;
+    from = 0;
+    to = d;
+    buildRows();
     $('trim').hidden = $('play').hidden = false;
     video.currentTime = 0.001; // Android shows no first frame until something seeks
     changed();
   }
-  video.onseeked = video.onloadeddata = draw;
+  video.onseeked = video.onloadeddata = () => { draw(); movePlayhead(); };
+  // While playing, jump over whatever has been cut.
+  function follow() {
+    const list = parts();
+    if (!list.length) return video.pause();
+    const now = video.currentTime;
+    if (video.seeking || list.some(([s, e]) => now >= s - 0.05 && now < e)) return;
+    video.currentTime = (list.find(([s]) => s > now) || list[0])[0];
+  }
   const tick = () => {
-    if (video.currentTime >= to() || video.currentTime < from() - 0.3) video.currentTime = from();
+    follow();
     draw();
+    movePlayhead();
     if (!video.paused) requestAnimationFrame(tick);
   };
   video.onplay = () => { $('play').textContent = 'Pause'; tick(); };
   video.onpause = () => { $('play').textContent = 'Play'; };
-  video.onended = () => { video.currentTime = from(); video.play().catch(() => {}); };
+  video.onended = () => { video.currentTime = parts()[0]?.[0] ?? 0; video.play().catch(() => {}); };
   $('play').onclick = () => {
     if (!video.paused) return video.pause();
-    if (video.currentTime < from() || video.currentTime >= to() - 0.1) video.currentTime = from();
+    follow();
     video.play().catch(() => {});
   };
 
-  function cut(id) {
-    const gap = Math.min(0.5, +$('to').max);
-    if (to() - from() < gap) {
-      if (id === 'from') $('from').value = to() - gap; else $('to').value = from() + gap;
-      if (to() - from() < gap) { $('from').value = Math.max(0, to() - gap); $('to').value = from() + gap; }
-    }
-    video.pause();
-    video.currentTime = id === 'from' ? from() : Math.max(from(), to() - 0.05);
+  $('shorten').onclick = () => {
+    // End where the kept parts add up to the limit.
+    to = Core.sourceTime(parts(), chosen.video.max);
+    video.currentTime = Math.max(0.001, to - 0.05);
     changed();
-  }
-  for (const id of ['from', 'to']) $(id).oninput = () => cut(id);
-  for (const b of document.querySelectorAll('[data-cut]')) b.onclick = () => { const i = $(b.dataset.cut); i.value = +i.value + +b.dataset.by; cut(b.dataset.cut); };
-  $('shorten').onclick = () => { $('to').value = from() + target.max; cut('to'); };
-  $('focus').oninput = changed;
+  };
 
-  const chips = (id, list, pick) => $(id).append(...list.map((o) => {
+  const chips = (id, list, pick, extra = {}) => $(id).append(...list.map((o) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.id = o.id;
+    Object.assign(b.dataset, extra);
     b.textContent = o.name;
     b.onclick = () => { pick(o); changed(); };
     return b;
   }));
-  chips('targets', TARGETS, (t) => { target = t; });
-  chips('fits', FITS, (f) => { fit = f.id; });
+  chips('kinds', KINDS, (o) => { kind = o.id; });
+  chips('targets', VIDEO, (t) => { chosen.video = t; }, { kind: 'video' });
+  chips('targets', GIF, (t) => { chosen.gif = t; }, { kind: 'gif' });
+  chips('fits', FITS, (o) => { fit = o.id; });
+  chips('paces', PACES, (o) => { pace = o.id; });
+  chips('shapes', SHAPES, (o) => { shape = o.id; const { W, H } = picture(); crop = Core.fitBox(W, H, ratio(), crop); });
 
   const loadScript = (src) => new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src, onload: ok, onerror: () => no(new Error('load')) })));
   const SAY = {
     old: "This browser can't make videos. Open this page in an up-to-date Chrome on Android or on a computer.",
     read: "This browser can't read that video's format. Try another video, or save it as MP4 first.",
+    size: "Even the smallest GIF of this is over the limit. Trim it shorter, or pick a platform with more room.",
     load: 'Part of the page did not load. Check your connection and try again.',
   };
 
-  async function make() {
-    const { w, h, id } = target;
+  // Copies part of a sound, with a 5 ms fade wherever a cut would click.
+  function slice(M, s, { at, off, len, first, last }) {
+    const rate = s.sampleRate;
+    const skip = Math.min(s.numberOfFrames - 1, Math.round(off * rate));
+    const n = Math.min(s.numberOfFrames - skip, Math.max(1, Math.round(len * rate)));
+    const ch = s.numberOfChannels;
+    const data = new Float32Array(n * ch);
+    const ramp = Math.min(n, Math.round(rate * 0.005));
+    for (let c = 0; c < ch; c++) {
+      const plane = data.subarray(c * n, (c + 1) * n);
+      s.copyTo(plane, { planeIndex: c, format: 'f32-planar', frameOffset: skip, frameCount: n });
+      if (first) for (let i = 0; i < ramp; i++) plane[i] *= i / ramp;
+      if (last) for (let i = 0; i < ramp; i++) plane[n - 1 - i] *= i / ramp;
+    }
+    return new M.AudioSample({ data, format: 'f32-planar', numberOfChannels: ch, sampleRate: rate, timestamp: at });
+  }
+
+  const progress = (what, p) => { $('bar').value = p; $('status').textContent = `${what}, ${Math.round(p * 100)}%. Keep this page open.`; };
+
+  async function makeVideo() {
+    const { id } = chosen.video;
+    const { w, h } = outSize();
     const mode = fit;
-    const at = $('focus').value / 100;
-    const start = from();
-    const end = to();
+    const a = area();
+    const keep = parts();
+    const start = keep[0][0];
+    const end = keep.at(-1)[1];
+    const joined = keep.map(([s, e]) => [s - start, e - start]);
+    const cutting = keep.length > 1;
     if (!globalThis.VideoEncoder) throw new Error('old');
     if (!globalThis.Mediabunny) await loadScript('vendor/mediabunny.js');
     const M = Mediabunny;
@@ -241,7 +446,7 @@
     try {
       const track = await input.getPrimaryVideoTrack();
       if (!track || !(await track.canDecode())) throw new Error('read');
-      const bitrate = Math.round(Math.min(w * h * 3.8, (MAX_BYTES * 8) / (end - start)));
+      const bitrate = Math.round(Math.min(w * h * 3.8, (MAX_BYTES * 8) / Core.total(keep)));
       const quality = new M.Quality({ bitrate });
       if (!(await M.canEncodeVideo('avc', { width: w, height: h, quality }))) throw new Error('old');
       const audio = await input.getPrimaryAudioTrack();
@@ -260,15 +465,20 @@
           codec: 'avc', quality, forceTranscode: true, allowTransformationMetadata: false, keyFrameInterval: 2,
           ...(rate > 31 ? { frameRate: 30 } : {}),
           processedWidth: w, processedHeight: h,
-          process: (s) => { paint(ctx, s.displayWidth, s.displayHeight, (c, x, y, dw, dh) => s.draw(c, x, y, dw, dh), mode, at); return out; },
+          process: (s) => {
+            const places = cutting ? Core.place(joined, s.timestamp, s.duration || 1e-3) : null;
+            if (places && !places.length) return null;
+            paint(ctx, a.w, a.h, (c, x, y, dw, dh) => s.draw(c, a.x, a.y, a.w, a.h, x, y, dw, dh), mode);
+            return places ? places.map((p) => new M.VideoSample(out, { timestamp: p.at, duration: p.len })) : out;
+          },
         },
-        audio: { codec: 'aac' },
+        audio: { codec: 'aac', ...(cutting ? { process: (s) => { const p = Core.place(joined, s.timestamp, s.duration); return p.length ? p.map((x) => slice(M, s, x)) : null; } } : {}) },
       });
       if (!conversion.isValid) throw new Error('read');
       const lostSound = !!audio && conversion.discardedTracks.some((t) => t.track.type === 'audio');
       if (job.stop) throw new Error('stop');
       job.conversion = conversion;
-      conversion.onProgress = (p) => { $('bar').value = p; $('status').textContent = `Making your video, ${Math.round(p * 100)}%. Keep this page open.`; };
+      conversion.onProgress = (p) => progress('Making your video', p);
       await conversion.execute();
       const name = `clipfit-${id}.mp4`;
       return { file: new File([output.target.buffer], name, { type: 'video/mp4' }), lostSound };
@@ -277,11 +487,127 @@
     }
   }
 
+  // Writes frames one at a time, storing only the pixels that changed since the last one.
+  function gifWriter(G, w, h) {
+    const gif = G.GIFEncoder();
+    const shown = new Uint8ClampedArray(w * h * 4);
+    let started = false;
+    return {
+      size: () => gif.bytesView().length,
+      add(rgba, delay) {
+        const fresh = new Uint32Array(w * h);
+        let n = 0;
+        for (let i = 0, p = 0; p < w * h; i += 4, p++) {
+          if (!started || Math.abs(rgba[i] - shown[i]) + Math.abs(rgba[i + 1] - shown[i + 1]) + Math.abs(rgba[i + 2] - shown[i + 2]) > 24) fresh[n++] = p;
+        }
+        const some = new Uint8Array(Math.max(1, n) * 4);
+        for (let j = 0; j < n; j++) { const i = fresh[j] * 4; const k = j * 4; some[k] = rgba[i]; some[k + 1] = rgba[i + 1]; some[k + 2] = rgba[i + 2]; some[k + 3] = 255; }
+        const palette = G.quantize(some, 255);
+        const picked = G.applyPalette(some, palette);
+        const clear = palette.length;
+        const index = new Uint8Array(w * h).fill(clear);
+        for (let j = 0; j < n; j++) {
+          const c = palette[picked[j]];
+          const i = fresh[j] * 4;
+          index[fresh[j]] = picked[j];
+          shown[i] = c[0]; shown[i + 1] = c[1]; shown[i + 2] = c[2];
+        }
+        gif.writeFrame(index, w, h, { palette: [...palette, [0, 0, 0]], delay: delay * 10, transparent: started, transparentIndex: clear, dispose: 1 });
+        started = true;
+      },
+      finish() { gif.finish(); return gif.bytes(); },
+    };
+  }
+
+  async function makeGif(mine) {
+    const { id, mb } = chosen.gif;
+    const a = area();
+    const keep = parts();
+    const seconds = Core.total(keep);
+    const keepSpeed = pace === 'keep';
+    const bytes = mb * 1e6 * 0.97;
+    if (!globalThis.VideoDecoder) throw new Error('old');
+    if (!globalThis.Mediabunny) await loadScript('vendor/mediabunny.js');
+    const G = await import('./vendor/gifenc.js').catch(() => { throw new Error('load'); });
+    const M = Mediabunny;
+    const input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
+    try {
+      const track = await input.getPrimaryVideoTrack();
+      if (!track || !(await track.canDecode())) throw new Error('read');
+      const sink = new M.VideoSampleSink(track);
+      const plan = (cost) => Core.planGif({ seconds, ratio: a.w / a.h, bytes, cost, keepSpeed, maxLong: Math.max(a.w, a.h) });
+
+      async function read(times, w, h, each) {
+        const ctx = canvas(w, h).getContext('2d', { willReadFrequently: true });
+        ctx.imageSmoothingQuality = 'high';
+        let i = 0;
+        let rested = performance.now();
+        for await (const s of sink.samplesAtTimestamps(times)) {
+          if (mine.stop) { s?.close(); throw new Error('stop'); }
+          if (s) { s.draw(ctx, a.x, a.y, a.w, a.h, 0, 0, w, h); s.close(); }
+          if (each(ctx.getImageData(0, 0, w, h).data, i++) === false) return false;
+          if (performance.now() - rested > 60) { await new Promise((r) => setTimeout(r)); rested = performance.now(); }
+        }
+        return true;
+      }
+      const stepOf = (p) => (p.delay * p.speed) / 100;
+      const at = (u) => Core.sourceTime(keep, Math.min(u, seconds - 0.001));
+
+      // Try a few pairs of frames first, to learn what this video costs per pixel.
+      let cost = 0.35;
+      let p = plan(cost);
+      if (p.frames > 12) {
+        const pairs = Array.from({ length: 8 }, (_, i) => ((i + 0.5) / 8) * seconds).flatMap((u) => [at(u), at(u + stepOf(p))]);
+        let writer, before;
+        let sum = 0;
+        await read(pairs, p.w, p.h, (data, i) => {
+          if (i % 2 === 0) { writer = gifWriter(G, p.w, p.h); writer.add(data, 10); before = writer.size(); } else { writer.add(data, 10); sum += writer.size() - before; }
+        });
+        cost = Math.max(0.01, (sum / 8 / (p.w * p.h)) * 1.05);
+      }
+
+      let best = null;
+      for (let go = 0; go < 7; go++) {
+        p = plan(cost);
+        const writer = gifWriter(G, p.w, p.h);
+        const times = Array.from({ length: p.frames }, (_, i) => at(i * stepOf(p)));
+        let seen = 0;
+        const fits = await read(times, p.w, p.h, (data, i) => {
+          writer.add(data, p.delay);
+          seen = i + 1;
+          progress(go ? 'Adjusting your GIF to fit' : 'Making your GIF', seen / p.frames);
+          return writer.size() < bytes;
+        });
+        const real = writer.size() / (seen * p.w * p.h);
+        if (fits) {
+          best = { data: writer.finish(), p };
+          // Well under the limit means it can look better. Try that once.
+          if (go || p.q >= 0.98 || best.data.length > bytes * 0.7) break;
+          const richer = plan(real * 1.1);
+          if (richer.frames * richer.w * richer.h < p.frames * p.w * p.h * 1.15) break;
+          cost = real * 1.1;
+        } else {
+          if (best) break;
+          cost = Math.max(cost, real) * 1.12;
+        }
+      }
+      if (!best) throw new Error('size');
+      const { p: q, data } = best;
+      const how = [`${q.w} × ${q.h}`, `${(100 / q.delay).toFixed(100 / q.delay < 3 ? 1 : 0)} frames a second`];
+      if (q.speed > 1.05) how.push(`${q.speed.toFixed(1)}× speed`);
+      return { file: new File([data], `clipfit-${id}.gif`, { type: 'image/gif' }), note: ` ${how.join(', ')}.` };
+    } finally {
+      input.dispose?.();
+    }
+  }
+
   $('make').onclick = async () => {
     if (!file || job) return;
     video.pause();
+    editing = false;
     job = {};
     const mine = job;
+    update();
     $('make').hidden = true;
     $('working').hidden = false;
     $('bar').value = 0;
@@ -291,9 +617,9 @@
     try { lock = await navigator.wakeLock?.request('screen'); } catch { /* the screen may dim, nothing else changes */ }
     let made, message;
     try {
-      made = await make();
+      made = kind === 'gif' ? await makeGif(mine) : await makeVideo();
     } catch (e) {
-      message = mine.stop ? 'Cancelled.' : SAY[e.message] || 'Something went wrong while making the video. Try a shorter part of it.';
+      message = mine.stop ? 'Cancelled.' : SAY[e.message] || 'Something went wrong while making it. Try a shorter part of it.';
       if (!mine.stop) console.error(e);
     }
     lock?.release().catch(() => {});
@@ -308,7 +634,14 @@
     let canShare = false;
     try { canShare = !globalThis.claude && !!navigator.canShare?.({ files: [result] }); } catch { /* not supported */ }
     $('share').hidden = !canShare;
-    $('status').textContent = `Ready: ${(result.size / 1e6).toFixed(1)} MB.${made.lostSound ? " The sound couldn't be kept." : ''}`;
+    const gif = result.type === 'image/gif';
+    $('save').textContent = gif ? 'Save GIF' : 'Save video';
+    if (gif) {
+      if ($('gif').src) URL.revokeObjectURL($('gif').src);
+      $('gif').src = URL.createObjectURL(result);
+      $('gif').hidden = false;
+    }
+    $('status').textContent = `Ready: ${(result.size / 1e6).toFixed(1)} MB.${made.note || ''}${made.lostSound ? " The sound couldn't be kept." : ''}`;
   };
   $('cancel').onclick = () => { if (job) { job.stop = true; job.conversion?.cancel().catch(() => {}); } };
 
@@ -319,7 +652,7 @@
     if (globalThis.claude) {
       downloads ??= await globalThis.claude.use('downloads');
       if (!downloads) { $('status').textContent = "Saving isn't available in this preview."; return; }
-      try { await downloads.save({ filename: result.name, data: result }); $('status').textContent = 'Saved.'; } catch { $('status').textContent = "It wasn't saved. Press Save video to try again."; }
+      try { await downloads.save({ filename: result.name, data: result }); $('status').textContent = 'Saved.'; } catch { $('status').textContent = "It wasn't saved. Press Save to try again."; }
       return;
     }
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(result), download: result.name });

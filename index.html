@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data: blob:; media-src blob:; worker-src blob:; form-action 'none'; base-uri 'none'">
 <title>Clipfit</title>
-<meta name="claude:search" content="A video resizer for social media. Pick a video from your phone, choose TikTok, Reels, Shorts, Status, Story, feed or X, fit it to that shape with a blurred background, crop or bars, trim it and save an MP4. A pink page with a large live preview. Also called a video cropper, reframer or aspect ratio changer.">
-<meta name="description" content="Make your video the right shape and length for TikTok, Reels, Shorts, WhatsApp Status and X. Free, no upload, no watermark.">
+<meta name="claude:search" content="A video editor for social media. Pick a video from your phone, choose TikTok, Reels, Shorts, Status, Story, feed or X, crop it by dragging a box, trim it, cut out middle parts, and save an MP4, or make a GIF that fits a platform's size limit. A pink page with a large live preview. Also called a video cropper, resizer or video to GIF converter.">
+<meta name="description" content="Crop, trim and cut your video to fit TikTok, Reels, Shorts, WhatsApp Status and X, or turn it into a GIF that fits the size limit. Free, no upload, no watermark.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff8db5' d='M0 0h32v32H0z'/%3E%3Cpath fill='%231737d1' d='M10 4h12v24H10z'/%3E%3Cpath fill='%23fff' d='M10 12h12v8H10z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -17,34 +17,45 @@
 </header>
 <main>
   <div class="stage">
-    <canvas id="view" role="img" aria-label="Preview of the finished video"></canvas>
+    <div class="frame">
+      <canvas id="view" role="img" aria-label="Preview of the finished video"></canvas>
+      <div id="box" tabindex="0" role="group" aria-label="Crop box. Arrow keys move it, Shift and arrow keys resize it." hidden></div>
+    </div>
     <button id="play" hidden>Play</button>
     <p id="note">Sample picture</p>
   </div>
   <div class="panel">
     <label class="pick"><input type="file" id="file" accept="video/*"><span id="picktext">Choose a video</span></label>
+    <fieldset><legend>What do you want?</legend><div id="kinds" class="chips three"></div></fieldset>
     <fieldset><legend>Where is it going?</legend><div id="targets" class="chips"></div><p id="spec"></p></fieldset>
-    <fieldset><legend>How should it fit?</legend><div id="fits" class="chips three"></div>
-      <label id="slide" hidden>Move the crop <input type="range" id="focus" min="0" max="100" value="50"></label>
+    <fieldset><legend>Crop</legend>
+      <button type="button" id="crop">Crop the picture</button>
+      <div id="cropping" hidden><div id="shapes" class="chips"></div><p>Drag the box to move it. Drag a corner or edge to resize it.</p>
+        <div class="chips"><button type="button" id="cropped" class="main">Done</button><button type="button" id="uncrop">Remove crop</button></div></div>
     </fieldset>
-    <fieldset id="trim" hidden><legend>Trim</legend>
-      <div class="cut"><label for="from">Start</label><button data-cut="from" data-by="-1" aria-label="Start one second earlier">−</button><input type="range" id="from" min="0" step="0.1" value="0"><button data-cut="from" data-by="1" aria-label="Start one second later">+</button><output id="fromtext" for="from"></output></div>
-      <div class="cut"><label for="to">End</label><button data-cut="to" data-by="-1" aria-label="End one second earlier">−</button><input type="range" id="to" min="0" step="0.1" value="0"><button data-cut="to" data-by="1" aria-label="End one second later">+</button><output id="totext" for="to"></output></div>
-      <p id="length"></p><button id="shorten" hidden></button>
+    <fieldset id="fitting"><legend>Fill the empty space with</legend><div id="fits" class="chips three"></div></fieldset>
+    <fieldset id="trim" hidden><legend>Trim and cut</legend>
+      <div id="strip" aria-hidden="true"></div>
+      <div id="ends"></div>
+      <div id="cuts"></div>
+      <button type="button" id="addcut">Cut out a middle part</button>
+      <p id="length"></p><button type="button" id="shorten" hidden></button>
     </fieldset>
+    <fieldset id="pace" hidden><legend>If it's too long for the size limit</legend><div id="paces" class="chips three"></div></fieldset>
     <div class="go">
       <button id="make" class="main" disabled>Make video</button>
       <div id="working" hidden><progress id="bar" max="1" value="0"></progress><button id="cancel">Cancel</button></div>
-      <div id="done" hidden><button id="share" class="main" hidden>Share to an app</button><button id="save" class="main">Save video</button></div>
+      <div id="done" hidden><img id="gif" alt="The finished GIF" hidden><button id="share" class="main" hidden>Share to an app</button><button id="save" class="main">Save video</button></div>
       <p id="status" role="status"></p>
     </div>
   </div>
 </main>
 <footer>
   <p>Only post videos you made or have permission to use.</p>
-  <p>Length limits were checked in December 2026. Apps change them, and some accounts get longer or shorter ones.</p>
-  <p>Video handling by <a href="https://mediabunny.dev">Mediabunny</a>.</p>
+  <p>Length and size limits were checked in December 2026. Apps change them, and some accounts get longer or shorter ones.</p>
+  <p>Video handling by <a href="https://mediabunny.dev">Mediabunny</a> and <a href="https://github.com/mattdesl/gifenc">gifenc</a>.</p>
 </footer>
+<script src="core.js"></script>
 <script src="app.js"></script>
 <script src="vendor/mediabunny.js" async id="lib"></script>
 </body>
