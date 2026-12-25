@@ -111,3 +111,5 @@ a{color:inherit}
 mark{background:light-dark(#ffd0e0,#7a2446);color:inherit;border-radius:3px}
 nav #install{min-height:44px;background:var(--blue);border-color:var(--blue);color:var(--on)}
 nav{align-items:center}
+#controls{display:grid;gap:18px}
+#controls[inert]{opacity:.45}

@@ -30,6 +30,7 @@
     <p id="note">Sample picture</p>
   </div>
   <div class="panel">
+    <div id="controls">
     <label class="pick"><input type="file" id="file" accept="video/*"><span id="picktext">Choose a video</span></label>
     <div id="setup">
       <div id="kinds" class="chips three" role="group" aria-label="Video or GIF"></div>
@@ -75,6 +76,7 @@
       </details>
     </div>
     <div id="warn" hidden><p id="over"></p><div class="chips"><button type="button" id="split"></button><button type="button" id="shorten"></button></div></div>
+    </div>
     <div class="go">
       <button id="make" class="main" hidden>Make video</button>
       <div id="working" hidden><progress id="bar" max="1" value="0"></progress><button id="cancel">Cancel</button></div>

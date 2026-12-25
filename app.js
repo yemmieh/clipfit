@@ -246,7 +246,7 @@
       $('target').replaceChildren(...(gif ? GIF : VIDEO).map((o) => new Option(gif ? `${o.name}, up to ${o.mb} MB` : o.name, o.id)));
     }
     $('target').value = t.id;
-    const open = !!file && !!$('ends').dataset.max && !job;
+    const open = !!file && !!$('ends').dataset.max;
     const len = seconds();
     const a = area();
     const name = (list, id) => list.find((o) => o.id === id).name;
@@ -280,7 +280,9 @@
     const count = open && !gif && !empty ? plans().reduce((n, g) => n + g.pieces.length, 0) : 1;
     $('make').textContent = gif ? 'Make GIF' : count > 1 ? `Make ${count} videos` : 'Make video';
     $('make').hidden = !open || !!results;
-    $('make').disabled = empty;
+    $('make').disabled = empty || !!job;
+    // While a file is being made everything stays in view, but only Cancel responds.
+    $('controls').inert = document.querySelector('.stage').inert = !!job;
     drawStrip();
     for (const r of document.querySelectorAll('.cut')) r.refresh();
     drawBox();
@@ -444,7 +446,7 @@
     const { W, H } = picture();
     const small = (48 * W) / view.clientWidth; // never smaller than a fingertip can grab
     crop = Core.dragBox(start, handle, dx, dy, W, H, ratio(), small);
-    results = null;
+    if (results) changed(); // what was made no longer matches
     drawBox();
   };
   $('box').onpointerdown = (e) => {
@@ -878,17 +880,13 @@
   $('make').onclick = async () => {
     if (!file || job) return;
     video.pause();
-    editing = false;
     job = {};
     const mine = job;
     update();
-    $('make').hidden = true;
     $('working').hidden = false;
+    $('cancel').focus({ preventScroll: true });
     $('bar').value = 0;
     $('status').textContent = 'Getting ready…';
-    for (const d of document.querySelectorAll('details')) d.open = false;
-    const locked = document.querySelectorAll('#setup button,#target,#file');
-    for (const el of locked) el.disabled = true;
     let lock;
     try { lock = await navigator.wakeLock?.request('screen'); } catch { /* the screen may dim, nothing else changes */ }
     let made, message;
@@ -900,7 +898,6 @@
     }
     lock?.release().catch(() => {});
     job = null;
-    for (const el of locked) el.disabled = false;
     $('working').hidden = true;
     changed();
     if (!made) { $('status').textContent = message; return; }
