@@ -31,6 +31,26 @@
     return parts.at(-1)[1] - 0.001;
   }
 
+  // Shares the kept parts out over several videos of `size` seconds each, in order.
+  function splitParts(parts, size) {
+    const all = total(parts);
+    const n = Math.max(1, Math.ceil(all / size - 1e-6));
+    // A last piece too short to watch is avoided by making every piece the same length.
+    const each = n > 1 && all - (n - 1) * size < 3 ? all / n : size;
+    return Array.from({ length: n }, (_, i) => {
+      const [lo, hi] = [i * each, i === n - 1 ? all : (i + 1) * each];
+      let before = 0;
+      const out = [];
+      for (const [s, e] of parts) {
+        const a = Math.max(s, s + lo - before);
+        const b = Math.min(e, s + hi - before);
+        if (b - a > 1e-3) out.push([a, b]);
+        before += e - s;
+      }
+      return out;
+    });
+  }
+
   // Biggest box of a given shape in a W x H picture, around the middle of `old`.
   function fitBox(W, H, ratio, old) {
     if (!ratio) return old || { x: 0, y: 0, w: W, h: H };
@@ -169,7 +189,7 @@
     return tint.map((t, row) => [...luma.map((l, col) => (l * (1 - s) + (row === col ? s : 0)) * light * k * t), 0.5 * (1 - k) * t]);
   }
 
-  const api = { keptParts, total, place, sourceTime, fitBox, dragBox, planGif, stretcher, colorMatrix };
+  const api = { keptParts, total, splitParts, place, sourceTime, fitBox, dragBox, planGif, stretcher, colorMatrix };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(globalThis);

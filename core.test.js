@@ -64,3 +64,10 @@ test('light and color settings', () => {
   const warm = run({ warmth: 100 }, [0.5, 0.5, 0.5]);
   assert.ok(warm[0] > 0.5 && warm[2] < 0.5);
 });
+test('splitting shares everything out in order', () => {
+  assert.deepEqual(C.splitParts([[0, 200]], 90), [[[0, 90]], [[90, 180]], [[180, 200]]]);
+  assert.deepEqual(C.splitParts([[0, 50], [60, 120]], 60), [[[0, 50], [60, 70]], [[70, 120]]]);
+  assert.deepEqual(C.splitParts([[5, 50]], 90), [[[5, 50]]]);
+  const even = C.splitParts([[0, 91]], 90); // not 90 and then 1
+  assert.deepEqual(even.map(C.total), [45.5, 45.5]);
+});

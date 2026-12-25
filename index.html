@@ -34,6 +34,10 @@
       <p id="spec"></p>
     </div>
     <div id="tools" hidden>
+      <details name="tools" id="also"><summary>Also make it for <span id="alsonow"></span></summary>
+        <p>Get a version for each app in one go. Your edits apply to all of them, and the preview shows the first.</p>
+        <div id="extras" class="chips" role="group" aria-label="More places"></div>
+      </details>
       <details name="tools"><summary>Trim and cut <span id="cutnow"></span></summary>
         <div id="strip" aria-hidden="true"></div>
         <div id="ends"></div>
@@ -66,11 +70,11 @@
         <div id="paces" class="chips three" role="group" aria-label="How to shorten it"></div>
       </details>
     </div>
-    <div id="warn" hidden><p id="over"></p><button type="button" id="shorten" hidden></button></div>
+    <div id="warn" hidden><p id="over"></p><div class="chips"><button type="button" id="split"></button><button type="button" id="shorten"></button></div></div>
     <div class="go">
       <button id="make" class="main" hidden>Make video</button>
       <div id="working" hidden><progress id="bar" max="1" value="0"></progress><button id="cancel">Cancel</button></div>
-      <div id="done" hidden><img id="gif" alt="The finished GIF" hidden><button id="share" class="main" hidden>Share to an app</button><button id="save" class="main">Save video</button></div>
+      <div id="done" hidden><img id="gif" alt="The finished GIF" hidden><button id="share" class="main" hidden>Share to an app</button><button id="save" class="main">Save video</button><ul id="files"></ul></div>
       <p id="status" role="status"></p>
     </div>
   </div>

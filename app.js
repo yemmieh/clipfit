@@ -30,7 +30,8 @@
   const COLORS = [['White', '#ffffff'], ['Black', '#000000'], ['Yellow', '#ffe600'], ['Pink', '#ff4f93'], ['Blue', '#2f6bff'], ['Green', '#2fd46b']];
   const LOOKS = [{ id: 'brightness', name: 'Brightness' }, { id: 'contrast', name: 'Contrast' }, { id: 'color', name: 'Color' }, { id: 'warmth', name: 'Warmth' }];
   const PACES = [{ id: 'fast', name: 'Speed it up' }, { id: 'keep', name: 'Show fewer frames' }];
-  const MAX_BYTES = 250e6; // the finished file is held in memory, and phones have little
+  const MAX_BYTES = 250e6; // each finished file is held in memory, and phones have little
+  const MAX_TOTAL = 700e6;
 
   const chosen = { video: VIDEO[0], gif: GIF[0] };
   let kind = 'video';
@@ -48,7 +49,9 @@
   let picked = null;
   let file = null;
   let job = null;
-  let result = null;
+  let results = null; // finished files: { file, label, seconds }
+  let split = false;
+  const extras = new Set(); // ids of the other places to make the video for
   let url = '';
   let downloads = null; // only set when the page runs inside Claude, where plain downloads are blocked
 
@@ -179,12 +182,30 @@
   const even = (n) => Math.max(2, Math.round(n / 2) * 2);
   const parts = () => Core.keptParts(from, to, cuts);
 
-  function outSize() {
-    const t = chosen[kind];
+  function outSize(t = chosen[kind]) {
     if (kind === 'video' && t.w) return { w: t.w, h: t.h };
     const a = area();
     const k = Math.min(1920 / Math.max(a.w, a.h), Math.max(1, 480 / Math.max(a.w, a.h)));
     return { w: even(a.w * k), h: even(a.h * k) };
+  }
+
+  const seconds = () => Core.total(parts()) / speed;
+  const targets = () => [chosen.video, ...VIDEO.filter((t) => extras.has(t.id) && t !== chosen.video)];
+  const tooLong = () => targets().filter((t) => t.max && seconds() > t.max + 0.05);
+  const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+
+  // What to make: one entry per different file. Places wanting the same thing share it.
+  function plans() {
+    const groups = new Map();
+    const long = tooLong();
+    for (const t of targets()) {
+      const { w, h } = outSize(t);
+      const limit = split && long.includes(t) ? t.max : 0;
+      const key = [w, h, limit].join();
+      if (!groups.has(key)) groups.set(key, { w, h, places: [], pieces: limit ? Core.splitParts(parts(), (limit - 0.2) * speed) : [parts()] });
+      groups.get(key).places.push(t);
+    }
+    return [...groups.values()];
   }
 
   const length = () => +$('ends').dataset.max;
@@ -226,7 +247,7 @@
     }
     $('target').value = t.id;
     const open = !!file && !!$('ends').dataset.max && !job;
-    const len = Core.total(parts()) / speed;
+    const len = seconds();
     const a = area();
     const name = (list, id) => list.find((o) => o.id === id).name;
     $('spec').textContent = gif ? "TikTok, Instagram, YouTube and WhatsApp Status don't take GIFs. Use Video for those."
@@ -241,16 +262,24 @@
     $('fitnow').textContent = name(FITS, fit);
     $('pacenow').textContent = name(PACES, pace);
     $('tools').hidden = !open;
-    $('fitting').hidden = gif || Math.abs(a.w / a.h - out.w / out.h) < 0.01;
+    $('fitting').hidden = gif || targets().every((x) => { const o = outSize(x); return Math.abs(a.w / a.h - o.w / o.h) < 0.01; });
+    $('also').hidden = gif;
+    [...$('extras').children].forEach((b) => { b.hidden = b.dataset.id === t.id; b.setAttribute('aria-pressed', extras.has(b.dataset.id)); });
+    $('alsonow').textContent = targets().length > 1 ? `${targets().length - 1} more` : 'None';
     $('pace').hidden = !gif || !open || !gifPlan(0.3).long;
-    const over = open && !gif && t.max && len > t.max + 0.05;
+    const long = open && !gif ? tooLong() : [];
     const empty = open && len < 0.1;
-    $('warn').hidden = !over && !empty;
-    $('over').textContent = empty ? 'Nothing is left. Make a cut shorter.' : `It's ${clock(len)} long. ${t.name} may cut it at ${words(t.max)}.`;
-    $('shorten').hidden = !over;
-    $('shorten').textContent = `Shorten to ${words(t.max)}`;
-    $('make').textContent = gif ? 'Make GIF' : 'Make video';
-    $('make').hidden = !open || !!result;
+    const shortest = Math.min(...long.map((x) => x.max));
+    $('warn').hidden = !long.length && !empty;
+    $('over').textContent = empty ? 'Nothing is left. Make a cut shorter.'
+      : split ? `${plans().filter((g) => g.pieces.length > 1).map((g) => `${list(g.places.map((x) => x.name))}: ${g.pieces.length} parts`).join('. ')}.`
+        : `It's ${clock(len)} long. ${list(long.map((x) => `${x.name} (${words(x.max)})`))} may cut it.`;
+    $('split').hidden = $('shorten').hidden = !long.length;
+    $('split').textContent = split ? "Don't split" : 'Split into parts';
+    $('shorten').textContent = `Shorten to ${words(shortest)}`;
+    const count = open && !gif && !empty ? plans().reduce((n, g) => n + g.pieces.length, 0) : 1;
+    $('make').textContent = gif ? 'Make GIF' : count > 1 ? `Make ${count} videos` : 'Make video';
+    $('make').hidden = !open || !!results;
     $('make').disabled = empty;
     drawStrip();
     for (const r of document.querySelectorAll('.cut')) r.refresh();
@@ -415,7 +444,7 @@
     const { W, H } = picture();
     const small = (48 * W) / view.clientWidth; // never smaller than a fingertip can grab
     crop = Core.dragBox(start, handle, dx, dy, W, H, ratio(), small);
-    result = null;
+    results = null;
     drawBox();
   };
   $('box').onpointerdown = (e) => {
@@ -448,7 +477,7 @@
 
   // Any change makes the finished file out of date.
   function changed() {
-    result = null;
+    results = null;
     $('done').hidden = true;
     $('gif').hidden = true;
     $('status').textContent = '';
@@ -459,6 +488,7 @@
     crop = null;
     editing = false;
     cuts = [];
+    split = false;
     texts = [];
     picked = null;
     buildTexts();
@@ -543,9 +573,11 @@
     video.play().catch(() => {});
   };
 
+  $('split').onclick = () => { split = !split; changed(); };
   $('shorten').onclick = () => {
-    // End where the kept parts add up to the limit.
-    to = Core.sourceTime(parts(), chosen.video.max * speed);
+    // End where the kept parts add up to the shortest limit.
+    split = false;
+    to = Core.sourceTime(parts(), Math.min(...tooLong().map((t) => t.max)) * speed);
     video.currentTime = Math.max(0.001, to - 0.05);
     changed();
   };
@@ -571,6 +603,7 @@
   }));
   $('unlook').onclick = () => { look = {}; changed(); };
   chips('speeds', SPEEDS, (o) => { speed = +o.id; video.playbackRate = speed; });
+  chips('extras', VIDEO, (o) => { if (!extras.delete(o.id)) extras.add(o.id); });
   chips('fits', FITS, (o) => { fit = o.id; });
   chips('paces', PACES, (o) => { pace = o.id; });
   chips('shapes', SHAPES, (o) => { shape = o.id; const { W, H } = picture(); crop = Core.fitBox(W, H, ratio(), crop); });
@@ -630,12 +663,9 @@
 
   const progress = (what, p) => { $('bar').value = p; $('status').textContent = `${what}, ${Math.round(p * 100)}%. Keep this page open.`; };
 
-  async function makeVideo() {
-    const { id } = chosen.video;
-    const { w, h } = outSize();
+  async function makeVideo({ w, h, keep, most, onProgress }) {
     const mode = fit;
     const a = area();
-    const keep = parts();
     const start = keep[0][0];
     const end = keep.at(-1)[1];
     const joined = keep.map(([s, e]) => [s - start, e - start]);
@@ -647,7 +677,7 @@
     try {
       const track = await input.getPrimaryVideoTrack();
       if (!track || !(await track.canDecode())) throw new Error('read');
-      const bitrate = Math.round(Math.min(w * h * 3.8, (MAX_BYTES * 8 * speed) / Core.total(keep)));
+      const bitrate = Math.round(Math.min(w * h * 3.8, (most * 8 * speed) / Core.total(keep)));
       const quality = new M.Quality({ bitrate });
       if (!(await M.canEncodeVideo('avc', { width: w, height: h, quality }))) throw new Error('old');
       const audio = await input.getPrimaryAudioTrack();
@@ -696,13 +726,42 @@
       const lostSound = !!audio && conversion.discardedTracks.some((t) => t.track.type === 'audio');
       if (job.stop) throw new Error('stop');
       job.conversion = conversion;
-      conversion.onProgress = (p) => progress('Making your video', p);
+      conversion.onProgress = onProgress;
       await conversion.execute();
-      const name = `clipfit-${id}.mp4`;
-      return { file: new File([output.target.buffer], name, { type: 'video/mp4' }), lostSound };
+      return { buffer: output.target.buffer, lostSound };
     } finally {
       input.dispose?.();
     }
+  }
+
+  // Makes every file the plans ask for, one after another.
+  async function makeVideos(mine) {
+    const todo = plans().flatMap(({ w, h, places, pieces }) => pieces.map((keep, i) => ({
+      w, h, keep,
+      name: `clipfit-${places.map((t) => t.id).join('-')}${pieces.length > 1 ? `-part-${i + 1}-of-${pieces.length}` : ''}.mp4`,
+      label: `${list(places.map((t) => t.name))}${pieces.length > 1 ? `, part ${i + 1} of ${pieces.length}` : ''}`,
+    })));
+    const whole = todo.reduce((n, x) => n + Core.total(x.keep), 0);
+    const made = [];
+    let before = 0;
+    let note = '';
+    for (const [i, x] of todo.entries()) {
+      const share = Core.total(x.keep) / whole;
+      const what = todo.length > 1 ? `Making video ${i + 1} of ${todo.length}` : 'Making your video';
+      try {
+        const { buffer, lostSound } = await makeVideo({ ...x, most: Math.min(MAX_BYTES, MAX_TOTAL * share), onProgress: (p) => progress(what, before + p * share) });
+        made.push({ file: new File([buffer], x.name, { type: 'video/mp4' }), label: x.label, seconds: Core.total(x.keep) / speed });
+        if (lostSound) note = " The sound couldn't be kept.";
+      } catch (e) {
+        if (mine.stop || !made.length) throw e;
+        console.error(e);
+        note += ` The other ${todo.length - made.length} couldn't be made.`; // keep what did work
+        break;
+      }
+      if (mine.stop) throw new Error('stop');
+      before += share;
+    }
+    return { files: made, note, together: plans().length === 1 };
   }
 
   // Talks to gif-worker.js. Two frames may wait there, so reading and building overlap.
@@ -809,7 +868,7 @@
       const how = [`${q.w} × ${q.h}`, `${(100 / q.delay).toFixed(100 / q.delay < 3 ? 1 : 0)} frames a second`];
       if (q.speed > 1.05) how.push(`sped up ${q.speed.toFixed(1)}× to fit`);
       const small = full && data.length < limit * 0.9 ? " That's this clip's full quality, so it doesn't need the whole limit." : '';
-      return { file: new File([data], `clipfit-${id}.gif`, { type: 'image/gif' }), note: ` ${how.join(', ')}.${small}` };
+      return { files: [{ file: new File([data], `clipfit-${id}.gif`, { type: 'image/gif' }) }], note: ` ${how.join(', ')}.${small}` };
     } finally {
       builder.close();
       input.dispose?.();
@@ -834,7 +893,7 @@
     try { lock = await navigator.wakeLock?.request('screen'); } catch { /* the screen may dim, nothing else changes */ }
     let made, message;
     try {
-      made = kind === 'gif' ? await makeGif(mine) : await makeVideo();
+      made = kind === 'gif' ? await makeGif(mine) : await makeVideos(mine);
     } catch (e) {
       message = mine.stop ? 'Cancelled.' : SAY[e.message] || 'Something went wrong while making it. Try a shorter part of it.';
       if (!mine.stop) console.error(e);
@@ -845,38 +904,56 @@
     $('working').hidden = true;
     changed();
     if (!made) { $('status').textContent = message; return; }
-    result = made.file;
+    results = made.files;
+    const files = results.map((r) => r.file);
     $('make').hidden = true;
     $('done').hidden = false;
-    let canShare = false;
-    try { canShare = !globalThis.claude && !!navigator.canShare?.({ files: [result] }); } catch { /* not supported */ }
-    $('share').hidden = !canShare;
-    const gif = result.type === 'image/gif';
-    $('save').textContent = gif ? 'Save GIF' : 'Save video';
+    const many = files.length > 1;
+    const gif = files[0].type === 'image/gif';
+    // Parts of one video belong together. Versions for different apps are shared one by one.
+    $('share').hidden = !canShare(files) || (many && !made.together);
+    $('share').textContent = many ? 'Share all to an app' : 'Share to an app';
+    $('save').textContent = many ? `Save all ${files.length}` : gif ? 'Save GIF' : 'Save video';
     if (gif) {
       if ($('gif').src) URL.revokeObjectURL($('gif').src);
-      $('gif').src = URL.createObjectURL(result);
+      $('gif').src = URL.createObjectURL(files[0]);
       $('gif').hidden = false;
     }
-    $('status').textContent = `Ready: ${(result.size / 1e6).toFixed(1)} MB.${made.note || ''}${made.lostSound ? " The sound couldn't be kept." : ''}`;
+    $('files').replaceChildren(...(many ? results : []).map(({ file: f, label, seconds: s }) => {
+      const li = document.createElement('li');
+      const text = document.createElement('div');
+      text.append(label, Object.assign(document.createElement('small'), { textContent: `${clock(s)}, ${(f.size / 1e6).toFixed(1)} MB` }));
+      li.append(text, ...(canShare([f]) ? [Object.assign(document.createElement('button'), { textContent: 'Share', onclick: () => share([f]) })] : []), Object.assign(document.createElement('button'), { textContent: 'Save', onclick: () => save([f]) }));
+      return li;
+    }));
+    const size = files.reduce((n, f) => n + f.size, 0) / 1e6;
+    $('status').textContent = `Ready: ${many ? `${files.length} videos, ` : ''}${size.toFixed(1)} MB.${made.note}`;
   };
   $('cancel').onclick = () => { if (job) { job.stop = true; job.conversion?.cancel().catch(() => {}); } };
 
-  $('share').onclick = async () => {
-    try { await navigator.share({ files: [result] }); } catch (e) { if (e.name !== 'AbortError') $('status').textContent = "Your phone couldn't share it. Save it, then post it from your gallery."; }
-  };
-  $('save').onclick = async () => {
+  function canShare(files) {
+    try { return !globalThis.claude && !!navigator.canShare?.({ files }); } catch { return false; }
+  }
+  async function share(files) {
+    try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') $('status').textContent = "Your phone couldn't share it. Save it, then post it from your gallery."; }
+  }
+  async function save(files) {
     if (globalThis.claude) {
       downloads ??= await globalThis.claude.use('downloads');
       if (!downloads) { $('status').textContent = "Saving isn't available in this preview."; return; }
-      try { await downloads.save({ filename: result.name, data: result }); $('status').textContent = 'Saved.'; } catch { $('status').textContent = "It wasn't saved. Press Save to try again."; }
+      try { for (const f of files) await downloads.save({ filename: f.name, data: f }); $('status').textContent = 'Saved.'; } catch { $('status').textContent = "It wasn't saved. Press Save to try again."; }
       return;
     }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(result), download: result.name });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    $('status').textContent = 'Saved to your downloads.';
-  };
+    for (const f of files) {
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(f), download: f.name });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      if (files.length > 1) await new Promise((r) => setTimeout(r, 500)); // browsers drop downloads that start together
+    }
+    $('status').textContent = files.length > 1 ? 'Saved to your downloads. If your browser asks to save several files, allow it.' : 'Saved to your downloads.';
+  }
+  $('share').onclick = () => share(results.map((r) => r.file));
+  $('save').onclick = () => save(results.map((r) => r.file));
 
   update();
 }
