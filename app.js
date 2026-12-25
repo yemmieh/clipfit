@@ -26,6 +26,8 @@
   const KINDS = [{ id: 'video', name: 'Video' }, { id: 'gif', name: 'GIF' }];
   const FITS = [{ id: 'blur', name: 'Blurred picture' }, { id: 'bars', name: 'Black bars' }];
   const SHAPES = [{ id: 'free', name: 'Free' }, { id: '9:16', name: '9:16' }, { id: '4:5', name: '4:5' }, { id: '1:1', name: '1:1' }, { id: '16:9', name: '16:9' }];
+  const STYLES = [{ id: 'outline', name: 'Outline' }, { id: 'box', name: 'Box' }, { id: 'plain', name: 'Plain' }];
+  const COLORS = [['White', '#ffffff'], ['Black', '#000000'], ['Yellow', '#ffe600'], ['Pink', '#ff4f93'], ['Blue', '#2f6bff'], ['Green', '#2fd46b']];
   const LOOKS = [{ id: 'brightness', name: 'Brightness' }, { id: 'contrast', name: 'Contrast' }, { id: 'color', name: 'Color' }, { id: 'warmth', name: 'Warmth' }];
   const PACES = [{ id: 'fast', name: 'Speed it up' }, { id: 'keep', name: 'Show fewer frames' }];
   const MAX_BYTES = 250e6; // the finished file is held in memory, and phones have little
@@ -42,6 +44,8 @@
   let from = 0;
   let to = 0;
   let cuts = [];
+  let texts = []; // { text, x, y, size, style, color, a, b }: x and y are 0 to 1, a and b seconds
+  let picked = null;
   let file = null;
   let job = null;
   let result = null;
@@ -183,12 +187,14 @@
     return { w: even(a.w * k), h: even(a.h * k) };
   }
 
+  const length = () => +$('ends').dataset.max;
   let frame, frameSize;
   function draw() {
     const { el, W, H } = picture();
     if (el === video && video.readyState < 2) return;
     const a = editing ? { x: 0, y: 0, w: W, h: H } : area();
     frame(view.getContext('2d'), a.w, a.h, (c, x, y, w, h) => c.drawImage(el, a.x, a.y, a.w, a.h, x, y, w, h), fit);
+    if (!editing) Words.draw(view.getContext('2d'), texts, video.currentTime, length(), $('wording').open ? picked : null);
   }
 
   function drawBox() {
@@ -228,6 +234,8 @@
     $('cutnow').textContent = `${clock(len)}${cuts.length ? `, ${cuts.length} cut${cuts.length > 1 ? 's' : ''}` : ''}`;
     $('cropnow').textContent = !crop ? 'Off' : shape === 'free' ? 'On' : shape;
     $('speednow').textContent = speed === 1 ? 'Normal' : `${speed}×`;
+    $('textnow').textContent = texts.length || 'None';
+    [...$('texts').children].forEach((b, i) => { b.textContent = texts[i].text.trim() || 'Empty'; b.setAttribute('aria-pressed', texts[i] === picked); });
     $('looknow').textContent = LOOKS.some((l) => look[l.id]) ? 'On' : 'Off';
     for (const l of LOOKS) { const v = look[l.id] || 0; $(l.id).value = v; $(`${l.id}text`).textContent = v > 0 ? `+${v}` : v; }
     $('fitnow').textContent = name(FITS, fit);
@@ -270,13 +278,13 @@
   const movePlayhead = () => { playhead.style.left = `${(video.currentTime / (video.duration || 1)) * 100}%`; };
 
   // One line with a slider and one-second buttons. get and set work in seconds.
-  function row(id, label, get, set) {
+  function row(id, label, get, set, peek = get) {
     const el = document.createElement('div');
     el.className = 'cut';
     const name = Object.assign(document.createElement('label'), { htmlFor: id, textContent: label });
     const range = Object.assign(document.createElement('input'), { type: 'range', id, min: 0, step: 0.1, max: $('ends').dataset.max });
     const text = document.createElement('output');
-    const put = (v) => { set(Math.min(Math.max(0, v), +range.max)); video.pause(); video.currentTime = Math.max(0.001, get()); changed(); };
+    const put = (v) => { set(Math.min(Math.max(0, v), +range.max)); video.pause(); video.currentTime = Math.max(0.001, peek()); changed(); };
     const step = (sign, by) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', textContent: sign, onclick: () => put(get() + by) });
       b.setAttribute('aria-label', `${label} one second ${by < 0 ? 'earlier' : 'later'}`);
@@ -304,6 +312,79 @@
       return el;
     }));
   }
+
+  function buildTexts() {
+    $('texts').replaceChildren(...(texts.length > 1 ? texts : []).map((t) => Object.assign(document.createElement('button'), { type: 'button', onclick: () => pick(t) })));
+    $('editor').replaceChildren();
+    const t = picked;
+    if (!t) return;
+    const make = (tag, props, ...inside) => { const el = Object.assign(document.createElement(tag), props); el.append(...inside); return el; };
+    const choices = (label, className, list) => {
+      const el = make('div', { className });
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', label);
+      const show = () => list.forEach((o, i) => el.children[i].setAttribute('aria-pressed', o.on()));
+      el.append(...list.map((o) => { const b = make('button', { type: 'button', textContent: o.text || '', onclick: () => { o.set(); show(); changed(); } }); if (!o.text) { b.style.background = o.fill; b.setAttribute('aria-label', o.name); } return b; }));
+      show();
+      return el;
+    };
+    const box = make('textarea', { id: 'words', rows: 2, maxLength: 300, value: t.text, oninput: () => { t.text = box.value; changed(); }, onfocus: () => { if (t.text === 'Your text') box.select(); } });
+    box.setAttribute('aria-label', 'Your words');
+    const size = make('input', { type: 'range', id: 'textsize', min: 3, max: 18, step: 0.5, value: t.size, oninput: () => { t.size = +size.value; changed(); } });
+    $('editor').append(
+      box,
+      choices('Text style', 'chips', STYLES.map((o) => ({ text: o.name, on: () => t.style === o.id, set: () => { t.style = o.id; } }))),
+      choices('Text color', 'chips dots', COLORS.map(([name, fill]) => ({ name, fill, on: () => t.color === fill, set: () => { t.color = fill; } }))),
+      make('div', { className: 'look' }, make('label', { htmlFor: 'textsize', textContent: 'Size' }), size),
+      make('div', {},
+        row('texta', 'From', () => t.a, (v) => { t.a = Math.max(0, Math.min(v, t.b - 0.2)); }),
+        row('textb', 'Until', () => t.b, (v) => { t.b = Math.min(length(), Math.max(v, t.a + 0.2)); }, () => t.b - 0.1)),
+      make('div', { className: 'chips' },
+        make('button', { type: 'button', textContent: 'Show all the time', onclick: () => { t.a = 0; t.b = length(); changed(); } }),
+        make('button', { type: 'button', textContent: 'Remove', onclick: () => { texts = texts.filter((x) => x !== t); pick(texts.at(-1) || null); } })));
+  }
+  function pick(t) {
+    picked = t;
+    if (t && !Words.showing(t, video.currentTime, length())) { video.pause(); video.currentTime = Math.max(0.001, t.a + 0.02); }
+    buildTexts();
+    changed();
+  }
+  $('addtext').onclick = () => {
+    // At the start of the video, words stay up throughout. Further in, they act as a caption.
+    const now = video.currentTime;
+    const whole = now < Math.max(0.2, from + 0.2);
+    // Look like the last one of the same sort, and stay clear of words already on screen.
+    const timed = (x) => x.a > 0 || x.b < length();
+    const last = texts.findLast((x) => timed(x) !== whole) || texts.at(-1);
+    const busy = (y) => texts.some((x) => (whole || !timed(x)) && Math.abs(x.y - y) < 0.15);
+    const y = [last && !whole ? last.y : 0.75, 0.75, 0.2, 0.5].find((v) => !busy(v)) ?? 0.35;
+    const t = { text: 'Your text', x: 0.5, y, size: last ? last.size : 8, style: last ? last.style : 'outline', color: last ? last.color : '#ffffff', a: whole ? 0 : Math.min(now, length() - 0.2), b: whole ? length() : Math.min(length(), now + 3) };
+    texts.push(t);
+    video.pause();
+    pick(t);
+  };
+  $('wording').ontoggle = () => { document.querySelector('.frame').classList.toggle('placing', $('wording').open); draw(); };
+  view.onpointerdown = (e) => {
+    if (!$('wording').open || job || !texts.length) return;
+    const r = view.getBoundingClientRect();
+    const at = (m) => [(m.clientX - r.left) / r.width, (m.clientY - r.top) / r.height];
+    const [x, y] = at(e);
+    const t = Words.hit(texts, x * view.width, y * view.height, view.width, view.height, video.currentTime, length());
+    if (!t) return;
+    e.preventDefault();
+    view.setPointerCapture(e.pointerId);
+    if (t !== picked) pick(t);
+    const [dx, dy] = [t.x - x, t.y - y];
+    let moved = false;
+    view.onpointermove = (m) => {
+      const [mx, my] = at(m);
+      t.x = Math.min(1, Math.max(0, mx + dx));
+      t.y = Math.min(1, Math.max(0, my + dy));
+      if (Math.abs(t.x - 0.5) < 0.02) t.x = 0.5; // settle in the middle
+      if (!moved) { moved = true; changed(); } else draw();
+    };
+    view.onpointerup = view.onpointercancel = () => { view.onpointermove = null; };
+  };
 
   $('addcut').onclick = () => {
     // Start from where the video is paused, if that is somewhere in the middle.
@@ -378,6 +459,9 @@
     crop = null;
     editing = false;
     cuts = [];
+    texts = [];
+    picked = null;
+    buildTexts();
     from = to = 0;
     speed = 1;
     look = {};
@@ -584,15 +668,26 @@
           ...(rate > 31 && speed === 1 ? { frameRate: 30 } : {}),
           processedWidth: w, processedHeight: h,
           process: (s) => {
-            let places = null;
-            if (edited) {
-              places = Core.place(joined, s.timestamp, s.duration || 1e-3).map((p) => ({ at: p.at / speed, len: p.len / speed }));
+            const paintAt = (t) => {
+              paint(ctx, a.w, a.h, (c, x, y, dw, dh) => s.draw(c, a.x, a.y, a.w, a.h, x, y, dw, dh), mode);
+              Words.draw(ctx, texts, t + start, length());
+            };
+            const t = s.timestamp;
+            const d = s.duration || 1e-3;
+            // A still moment can be one long frame. Break it where words come or go.
+            const changes = d > 0.1 ? texts.flatMap((x) => [x.a - start, x.b - start]).filter((x) => x > t && x < t + d).sort((x, y) => x - y) : [];
+            if (!edited && !changes.length) { paintAt(t); return out; }
+            const made = [];
+            [t, ...changes].forEach((u, i) => {
+              const len = (changes[i] ?? t + d) - u;
+              let places = Core.place(joined, u, len).map((p) => ({ at: p.at / speed, len: p.len / speed }));
               // Sped-up video has more frames a second than anyone can see. Keep 30.
               if (rate * speed > 31) places = places.filter((p) => { const n = Math.floor(p.at * 30 + 0.01); const keepIt = n > slot; if (keepIt) slot = n; return keepIt; });
-              if (!places.length) return null;
-            }
-            paint(ctx, a.w, a.h, (c, x, y, dw, dh) => s.draw(c, a.x, a.y, a.w, a.h, x, y, dw, dh), mode);
-            return places ? places.map((p) => new M.VideoSample(out, { timestamp: p.at, duration: p.len })) : out;
+              if (!places.length) return;
+              paintAt(u);
+              made.push(...places.map((p) => new M.VideoSample(out, { timestamp: p.at, duration: p.len })));
+            });
+            return made.length ? made : null;
           },
         },
         audio: { codec: 'aac', ...(edited ? { process: soundEditor(M, joined) } : {}) },
@@ -659,7 +754,7 @@
         let i = 0;
         for await (const s of sink.samplesAtTimestamps(times)) {
           if (mine.stop) { s?.close(); throw new Error('stop'); }
-          if (s) { s.draw(ctx, a.x, a.y, a.w, a.h, 0, 0, w, h); s.close(); recolor(ctx); }
+          if (s) { s.draw(ctx, a.x, a.y, a.w, a.h, 0, 0, w, h); s.close(); recolor(ctx); Words.draw(ctx, texts, times[i + sent.length], length()); }
           sent.push(builder.add(ctx.getImageData(0, 0, w, h).data, delay));
           if (sent.length > 2) each(await sent.shift(), i++);
         }
