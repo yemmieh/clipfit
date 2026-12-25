@@ -1,4 +1,4 @@
-# Clipfit
+# Clip4Social
 
 Crop, trim, cut, change the speed of and color-adjust a video, add text, to fit TikTok, Reels, Shorts, WhatsApp Status, X and more, split it into parts, make several versions at once, or turn it into a GIF that fits a platform's size limit. It runs in the browser: the video is never uploaded.
 

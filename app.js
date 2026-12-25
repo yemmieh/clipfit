@@ -740,7 +740,7 @@
   async function makeVideos(mine) {
     const todo = plans().flatMap(({ w, h, places, pieces }) => pieces.map((keep, i) => ({
       w, h, keep,
-      name: `clipfit-${places.map((t) => t.id).join('-')}${pieces.length > 1 ? `-part-${i + 1}-of-${pieces.length}` : ''}.mp4`,
+      name: `clip4social-${places.map((t) => t.id).join('-')}${pieces.length > 1 ? `-part-${i + 1}-of-${pieces.length}` : ''}.mp4`,
       label: `${list(places.map((t) => t.name))}${pieces.length > 1 ? `, part ${i + 1} of ${pieces.length}` : ''}`,
     })));
     const whole = todo.reduce((n, x) => n + Core.total(x.keep), 0);
@@ -870,7 +870,7 @@
       const how = [`${q.w} × ${q.h}`, `${(100 / q.delay).toFixed(100 / q.delay < 3 ? 1 : 0)} frames a second`];
       if (q.speed > 1.05) how.push(`sped up ${q.speed.toFixed(1)}× to fit`);
       const small = full && data.length < limit * 0.9 ? " That's this clip's full quality, so it doesn't need the whole limit." : '';
-      return { files: [{ file: new File([data], `clipfit-${id}.gif`, { type: 'image/gif' }) }], note: ` ${how.join(', ')}.${small}` };
+      return { files: [{ file: new File([data], `clip4social-${id}.gif`, { type: 'image/gif' }) }], note: ` ${how.join(', ')}.${small}` };
     } finally {
       builder.close();
       input.dispose?.();

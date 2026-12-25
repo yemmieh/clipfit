@@ -1,8 +1,7 @@
 {
-  "name": "Clipfit",
-  "short_name": "Clipfit",
+  "name": "Clip4Social",
+  "short_name": "Clip4Social",
   "description": "Crop, trim, caption and resize videos for any app, or turn them into GIFs.",
-  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
