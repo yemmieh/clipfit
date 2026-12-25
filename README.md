@@ -11,6 +11,7 @@ python3 -m http.server 8000
 Platform sizes and limits are the `VIDEO` and `GIF` lists at the top of `app.js`. Run the tests with `node --test`.
 
 When a feature is added or changed, update `help.html` in the same commit.
+When a file is added, list it in `sw.js` so the site still works offline.
 
 ## Third-party code
 
