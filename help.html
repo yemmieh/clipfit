@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
 <title>Clipfit help</title>
 <meta name="description" content="How to trim, cut, crop, change the speed of and resize a video, or make a GIF, with Clipfit.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -15,7 +15,12 @@
   <nav><a href="./">Back to Clipfit</a><a href="suggest.html">Suggest a feature</a></nav>
 </header>
 <main class="page">
-  <section><h2>The quick way</h2>
+  <div id="finder" hidden>
+    <label for="find">Search help</label>
+    <input id="find" type="search" autocomplete="off" placeholder="slow motion, black bars, GIF size">
+    <p id="found" role="status"></p>
+  </div>
+  <details id="start" data-words="begin how to use steps save share download"><summary><h2>The quick way</h2></summary>
     <ol>
       <li>Tap "Choose a video" and pick one from your phone or computer.</li>
       <li>Choose Video or GIF, then where it's going. Clipfit sets the right shape and size.</li>
@@ -23,37 +28,38 @@
       <li>Tap "Make video" or "Make GIF", and keep the page open until it finishes.</li>
       <li>Save it, or share it straight to an app if your phone offers that.</li>
     </ol>
-  </section>
-  <section><h2>Trim and cut</h2>
+  </details>
+  <details id="trim" data-words="shorten remove delete middle split length"><summary><h2>Trim and cut</h2></summary>
     <p>Move Start and End to trim the ends. The − and + buttons move them one second.</p>
     <p>To remove something from the middle, pause where it begins and tap "Cut out a middle part". Then set From and To. The striped part of the bar is what will be removed. Add as many cuts as you like, and tap "Put this part back" to undo one.</p>
-  </section>
-  <section><h2>Crop</h2>
+  </details>
+  <details id="crop" data-words="resize zoom shape square vertical"><summary><h2>Crop</h2></summary>
     <p>Open Crop and drag the box over the part you want. Pull a corner or edge to resize it. Choose 9:16, 4:5, 1:1 or 16:9 to lock the shape, or Free for any shape.</p>
     <p>To save exactly what's in the box, choose "Keep my shape" as the place it's going.</p>
-  </section>
-  <section><h2>Speed</h2>
+  </details>
+  <details id="speed" data-words="slow motion fast forward timelapse sound"><summary><h2>Speed</h2></summary>
     <p>Below 1× is slow motion and above 1× is faster. Voices and music keep their normal pitch. Very slow video can look jumpy, because no new frames are made up.</p>
-  </section>
-  <section><h2>Light and color</h2>
+  </details>
+  <details id="color" data-words="brightness colour saturation filter black and white dark"><summary><h2>Light and color</h2></summary>
     <p>Slide Brightness, Contrast, Color or Warmth and watch the preview change. The middle, 0, leaves the video as it is. For black and white, move Color all the way left. Reset puts everything back. This works for videos and GIFs.</p>
-  </section>
-  <section><h2>Empty space</h2>
+  </details>
+  <details id="space" data-words="blur background black bars border"><summary><h2>Empty space</h2></summary>
     <p>A wide video leaves gaps in a tall shape. Fill them with a blurred copy of the picture or with black bars. If you'd rather have no gaps, crop the video to the same shape. This tool only shows when there are gaps.</p>
-  </section>
-  <section><h2>GIFs</h2>
+  </details>
+  <details id="gifs" data-words="size limit mb quality convert"><summary><h2>GIFs</h2></summary>
     <p>Choose where the GIF is going and Clipfit uses as much of that size limit as it can, so the GIF looks as good as possible. If a clip reaches its own full quality first, the file comes out smaller, because a bigger file would look no better.</p>
     <p>X allows 15 MB on its website and 5 MB in its phone app, so pick the one you'll post from. For a long video, choose to speed the GIF up or show fewer frames. A shorter clip always looks better. GIFs have no sound.</p>
     <p>TikTok, Instagram, YouTube and WhatsApp Status don't take GIFs. Use Video for those.</p>
-  </section>
-  <section><h2>If something goes wrong</h2>
+  </details>
+  <details id="problems" data-words="error stuck slow failed not working"><summary><h2>If something goes wrong</h2></summary>
     <p><b>The video won't open.</b> Update your browser or try Chrome. Some phone formats only open on the phone that made them.</p>
     <p><b>It stops or takes very long.</b> Keep the screen on and the page in front. Trim it shorter if your phone struggles.</p>
     <p><b>The app cuts my video.</b> Every app has its own length limit, and it can differ between accounts.</p>
-  </section>
-  <section><h2>Your privacy</h2>
+  </details>
+  <details id="privacy" data-words="upload account watermark safe data"><summary><h2>Your privacy</h2></summary>
     <p>Your video stays on your device. Clipfit has no account, no upload and no watermark.</p>
-  </section>
+  </details>
 </main>
+<script src="help.js"></script>
 </body>
 </html>
