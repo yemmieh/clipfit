@@ -2,11 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'; manifest-src 'self'">
 <title>Clipfit help</title>
 <meta name="description" content="How to trim, cut, crop, change the speed of and resize a video, or make a GIF, with Clipfit.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff8db5' d='M0 0h32v32H0z'/%3E%3Cpath fill='%231737d1' d='M10 4h12v24H10z'/%3E%3Cpath fill='%23fff' d='M10 12h12v8H10z'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/192.png">
+<meta name="theme-color" content="#ff8db5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#38111f" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -63,6 +67,11 @@
     <p>Choose where the GIF is going and Clipfit uses as much of that size limit as it can, so the GIF looks as good as possible. If a clip reaches its own full quality first, the file comes out smaller, because a bigger file would look no better.</p>
     <p>X allows 15 MB on its website and 5 MB in its phone app, so pick the one you'll post from. For a long video, choose to speed the GIF up or show fewer frames. A shorter clip always looks better. GIFs have no sound.</p>
     <p>TikTok, Instagram, YouTube and WhatsApp Status don't take GIFs. Use Video for those.</p>
+  </details>
+  <details id="install" data-words="home screen app download offline icon add"><summary><h2>Put Clipfit on your home screen</h2></summary>
+    <p><b>Android:</b> tap Install at the top of Clipfit. If you don't see it, open Chrome's ⋮ menu and choose "Add to Home screen" or "Install app".</p>
+    <p><b>iPhone:</b> open Clipfit in Safari, tap the Share button, then "Add to Home Screen".</p>
+    <p>It then opens like an app and works without a connection. It updates itself when you're online.</p>
   </details>
   <details id="problems" data-words="error stuck slow failed not working"><summary><h2>If something goes wrong</h2></summary>
     <p><b>The video won't open.</b> Update your browser or try Chrome. Some phone formats only open on the phone that made them.</p>

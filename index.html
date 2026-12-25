@@ -2,19 +2,23 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data: blob:; media-src blob:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'; manifest-src 'self'">
 <title>Clipfit</title>
 <meta name="claude:search" content="A video editor for social media. Pick a video from your phone, choose TikTok, Reels, Shorts, Status, Story, feed or X, crop it by dragging a box, trim it, cut out middle parts, change its speed, add text and captions, adjust brightness, contrast and color, and save an MP4, or make a GIF that fits a platform's size limit. A pink page with a large live preview. Also called a video cropper, resizer or video to GIF converter.">
 <meta name="description" content="Crop, trim, cut, caption, brighten, slow down or speed up your video to fit TikTok, Reels, Shorts, WhatsApp Status and X, or turn it into a GIF that fits the size limit. Free, no upload, no watermark.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff8db5' d='M0 0h32v32H0z'/%3E%3Cpath fill='%231737d1' d='M10 4h12v24H10z'/%3E%3Cpath fill='%23fff' d='M10 12h12v8H10z'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/192.png">
+<meta name="theme-color" content="#ff8db5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#38111f" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>Clipfit</h1>
   <p>Make your video fit the app you're posting to. It's edited on your device and never uploaded.</p>
-  <nav><a href="help.html">Help</a><a href="suggest.html">Suggest a feature</a></nav>
+  <nav><button type="button" id="install" hidden>Install</button><a href="help.html">Help</a><a href="suggest.html">Suggest a feature</a></nav>
 </header>
 <main>
   <div class="stage">
@@ -87,6 +91,7 @@
 <script src="core.js"></script>
 <script src="text.js"></script>
 <script src="app.js"></script>
+<script src="install.js"></script>
 <script src="vendor/mediabunny.js" async id="lib"></script>
 </body>
 </html>

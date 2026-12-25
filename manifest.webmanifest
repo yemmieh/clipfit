@@ -1,0 +1,29 @@
+{
+  "name": "Clipfit",
+  "short_name": "Clipfit",
+  "description": "Crop, trim, caption and resize videos for any app, or turn them into GIFs.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ff8db5",
+  "theme_color": "#ff8db5",
+  "icons": [
+    {
+      "src": "icons/192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

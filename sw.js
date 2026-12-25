@@ -1,0 +1,27 @@
+// Lets Clipfit open without a connection. It always asks the network first, so an update shows
+// up on the next visit, and falls back to the last copy it saved.
+const CACHE = 'clipfit';
+const FILES = ['./', 'index.html', 'help.html', 'suggest.html', 'style.css', 'core.js', 'text.js', 'app.js', 'help.js', 'suggest.js', 'install.js', 'gif-worker.js',
+  'vendor/mediabunny.js', 'vendor/aac-encoder.js', 'vendor/gifenc.js', 'manifest.webmanifest', 'icons/192.png'];
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+});
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const fresh = await fetch(e.request);
+      if (fresh.ok) e.waitUntil(cache.put(e.request, fresh.clone()));
+      return fresh;
+    } catch (error) {
+      const saved = await cache.match(e.request, { ignoreSearch: true });
+      if (saved) return saved;
+      throw error;
+    }
+  })());
+});

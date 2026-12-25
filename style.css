@@ -109,3 +109,5 @@ a{color:inherit}
 #finder input{max-width:none;background:var(--panel)}
 #found{margin:8px 0 0;min-height:24px}
 mark{background:light-dark(#ffd0e0,#7a2446);color:inherit;border-radius:3px}
+nav #install{min-height:44px;background:var(--blue);border-color:var(--blue);color:var(--on)}
+nav{align-items:center}
