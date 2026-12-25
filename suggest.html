@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://docs.google.com; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
 <title>Suggest a feature for Clipfit</title>
 <meta name="description" content="Tell us what Clipfit should do next.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -17,9 +17,17 @@
 <main class="page">
   <section>
     <p>What should Clipfit do that it doesn't yet? Check <a href="help.html">Help</a> first, in case it's already here.</p>
-    <a class="main" href="https://docs.google.com/forms/d/e/1FAIpQLSearb8C78N3FY4kX6WP86bz94uCNxnBx1kPUazywYvgY9P8og/viewform" target="_blank" rel="noopener">Tell us your idea</a>
-    <p>This opens a short Google Form with two questions. You don't need an account.</p>
+    <form id="idea">
+      <label for="what">What would you like?</label>
+      <input id="what" maxlength="200" autocomplete="off" required placeholder="Add captions to my video">
+      <label for="why">How would you use it? (optional)</label>
+      <textarea id="why" rows="5" maxlength="2000"></textarea>
+      <button id="send" class="main">Send idea</button>
+    </form>
+    <p id="said" role="status"></p>
+    <p>Your idea is sent to us through Google Forms. You don't need an account. Please leave out phone numbers and other private details.</p>
   </section>
 </main>
+<script src="suggest.js"></script>
 </body>
 </html>
