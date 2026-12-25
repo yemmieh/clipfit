@@ -1,7 +1,7 @@
 // Lets Clipfit open without a connection. It always asks the network first, so an update shows
 // up on the next visit, and falls back to the last copy it saved.
 const CACHE = 'clipfit';
-const FILES = ['./', 'index.html', 'help.html', 'suggest.html', 'style.css', 'core.js', 'text.js', 'app.js', 'help.js', 'suggest.js', 'install.js', 'gif-worker.js',
+const FILES = ['./', 'index.html', 'help.html', 'suggest.html', 'about.html', 'style.css', 'core.js', 'text.js', 'app.js', 'help.js', 'suggest.js', 'install.js', 'gif-worker.js',
   'vendor/mediabunny.js', 'vendor/aac-encoder.js', 'vendor/gifenc.js', 'manifest.webmanifest', 'icons/192.png'];
 
 self.addEventListener('install', (e) => {
