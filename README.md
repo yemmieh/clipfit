@@ -1,6 +1,6 @@
 # Clipfit
 
-Crop, trim, cut and change the speed of a video to fit TikTok, Reels, Shorts, WhatsApp Status, X and more, or turn it into a GIF that fits a platform's size limit. It runs in the browser: the video is never uploaded.
+Crop, trim, cut, change the speed of and color-adjust a video to fit TikTok, Reels, Shorts, WhatsApp Status, X and more, or turn it into a GIF that fits a platform's size limit. It runs in the browser: the video is never uploaded.
 
 There is no build step. To run it, serve this folder and open it:
 

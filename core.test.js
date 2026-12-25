@@ -53,3 +53,14 @@ test('changing speed keeps the pitch and scales the length', () => {
     assert.ok(Math.abs(up / (mid.length / rate) - 440) < 6, `${speed}: ${up / (mid.length / rate)} Hz`);
   }
 });
+test('light and color settings', () => {
+  const run = (o, rgb) => C.colorMatrix(o).map((m) => m[0] * rgb[0] + m[1] * rgb[1] + m[2] * rgb[2] + m[3]);
+  const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-6, `${a} ${b}`));
+  near(run({}, [0.2, 0.5, 0.9]), [0.2, 0.5, 0.9]);
+  const gray = run({ color: -100 }, [0.2, 0.5, 0.9]);
+  near(gray, [gray[0], gray[0], gray[0]]);
+  near(run({ contrast: 60 }, [0.5, 0.5, 0.5]), [0.5, 0.5, 0.5]);
+  assert.ok(run({ brightness: 50 }, [0.4, 0.4, 0.4])[0] > 0.5);
+  const warm = run({ warmth: 100 }, [0.5, 0.5, 0.5]);
+  assert.ok(warm[0] > 0.5 && warm[2] < 0.5);
+});

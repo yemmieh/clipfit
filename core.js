@@ -158,7 +158,18 @@
     };
   }
 
-  const api = { keptParts, total, place, sourceTime, fitBox, dragBox, planGif, stretcher };
+  // Light and color as one sum per channel: out = m[0]*r + m[1]*g + m[2]*b + m[3], on 0..1 values.
+  // Each setting runs from -100 to 100, and 0 changes nothing.
+  function colorMatrix({ brightness = 0, contrast = 0, color = 0, warmth = 0 }) {
+    const light = 2 ** ((brightness / 100) * 0.9);
+    const k = contrast > 0 ? 1 + contrast / 100 : 1 + (contrast / 100) * 0.7;
+    const s = 1 + color / 100;
+    const tint = [1 + warmth * 0.002, 1 + warmth * 0.0003, 1 - warmth * 0.002];
+    const luma = [0.2126, 0.7152, 0.0722];
+    return tint.map((t, row) => [...luma.map((l, col) => (l * (1 - s) + (row === col ? s : 0)) * light * k * t), 0.5 * (1 - k) * t]);
+  }
+
+  const api = { keptParts, total, place, sourceTime, fitBox, dragBox, planGif, stretcher, colorMatrix };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Core = api;
 })(globalThis);

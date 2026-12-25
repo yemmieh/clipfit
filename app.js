@@ -26,6 +26,7 @@
   const KINDS = [{ id: 'video', name: 'Video' }, { id: 'gif', name: 'GIF' }];
   const FITS = [{ id: 'blur', name: 'Blurred picture' }, { id: 'bars', name: 'Black bars' }];
   const SHAPES = [{ id: 'free', name: 'Free' }, { id: '9:16', name: '9:16' }, { id: '4:5', name: '4:5' }, { id: '1:1', name: '1:1' }, { id: '16:9', name: '16:9' }];
+  const LOOKS = [{ id: 'brightness', name: 'Brightness' }, { id: 'contrast', name: 'Contrast' }, { id: 'color', name: 'Color' }, { id: 'warmth', name: 'Warmth' }];
   const PACES = [{ id: 'fast', name: 'Speed it up' }, { id: 'keep', name: 'Show fewer frames' }];
   const MAX_BYTES = 250e6; // the finished file is held in memory, and phones have little
 
@@ -36,6 +37,7 @@
   let pace = 'fast';
   let crop = null; // in pixels of the original picture; null means all of it
   let speed = 1;
+  let look = {}; // brightness, contrast, color, warmth: -100 to 100
   let editing = false;
   let from = 0;
   let to = 0;
@@ -58,6 +60,52 @@
     return `${Math.floor(t / 600)}:${sec < 10 ? '0' : ''}${sec.toFixed(1)}`;
   };
   const words = (s) => (s < 120 ? `${s} seconds` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} minutes`);
+
+  // Recolors whatever is on a canvas. The graphics chip does it where it can; plain code is the spare.
+  const SHADER = [
+    'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0,1);}',
+    'precision mediump float;varying vec2 v;uniform sampler2D t;uniform vec4 m[3];void main(){vec4 c=vec4(texture2D(t,v).rgb,1.);gl_FragColor=vec4(dot(m[0],c),dot(m[1],c),dot(m[2],c),1.);}',
+  ];
+  let chip;
+  function openChip() {
+    const gl = canvas(2, 2).getContext('webgl', { alpha: false, antialias: false });
+    if (!gl) return null;
+    const program = gl.createProgram();
+    SHADER.forEach((code, i) => { const sh = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(sh, code); gl.compileShader(sh); gl.attachShader(program, sh); });
+    gl.bindAttribLocation(program, 0, 'p');
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return { gl, spot: gl.getUniformLocation(program, 'm') };
+  }
+  function recolor(ctx) {
+    if (!LOOKS.some((l) => look[l.id])) return;
+    const m = Core.colorMatrix(look);
+    const { width: w, height: h } = ctx.canvas;
+    if (chip === undefined || chip?.gl.isContextLost()) chip = openChip();
+    if (chip) {
+      const { gl, spot } = chip;
+      if (gl.canvas.width !== w || gl.canvas.height !== h) { gl.canvas.width = w; gl.canvas.height = h; gl.viewport(0, 0, w, h); }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, ctx.canvas);
+      gl.uniform4fv(spot, m.flat());
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (!gl.isContextLost() && !gl.getError()) return void ctx.drawImage(gl.canvas, 0, 0);
+      chip = null;
+    }
+    const pixels = ctx.getImageData(0, 0, w, h);
+    const d = pixels.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const [r, g, b] = [d[i], d[i + 1], d[i + 2]];
+      for (let c = 0; c < 3; c++) d[i + c] = m[c][0] * r + m[c][1] * g + m[c][2] * b + m[c][3] * 255;
+    }
+    ctx.putImageData(pixels, 0, 0);
+  }
 
   // One function draws both the preview and the finished video, so they always match.
   // draw(ctx, x, y, w, h) paints the whole source frame into that box.
@@ -86,7 +134,14 @@
         ctx.fillStyle = '#0003';
         ctx.fillRect(0, 0, W, H);
       }
-      draw(ctx, Math.round((W - w) / 2), Math.round((H - h) / 2), w, h);
+      const x = Math.round((W - w) / 2);
+      const y = Math.round((H - h) / 2);
+      draw(ctx, x, y, w, h);
+      recolor(ctx);
+      if (mode === 'bars') {
+        ctx.fillStyle = '#000'; // the bars stay black whatever the brightness
+        for (const r of [[0, 0, W, y], [0, y + h, W, H - y - h], [0, 0, x, H], [x + w, 0, W - x - w, H]]) ctx.fillRect(...r);
+      }
     };
   }
 
@@ -173,6 +228,8 @@
     $('cutnow').textContent = `${clock(len)}${cuts.length ? `, ${cuts.length} cut${cuts.length > 1 ? 's' : ''}` : ''}`;
     $('cropnow').textContent = !crop ? 'Off' : shape === 'free' ? 'On' : shape;
     $('speednow').textContent = speed === 1 ? 'Normal' : `${speed}×`;
+    $('looknow').textContent = LOOKS.some((l) => look[l.id]) ? 'On' : 'Off';
+    for (const l of LOOKS) { const v = look[l.id] || 0; $(l.id).value = v; $(`${l.id}text`).textContent = v > 0 ? `+${v}` : v; }
     $('fitnow').textContent = name(FITS, fit);
     $('pacenow').textContent = name(PACES, pace);
     $('tools').hidden = !open;
@@ -323,6 +380,7 @@
     cuts = [];
     from = to = 0;
     speed = 1;
+    look = {};
     shape = 'free';
     delete $('ends').dataset.max;
     for (const d of document.querySelectorAll('details')) d.open = false;
@@ -418,6 +476,16 @@
   }));
   chips('kinds', KINDS, (o) => { kind = o.id; });
   $('target').onchange = () => { chosen[kind] = (kind === 'gif' ? GIF : VIDEO).find((o) => o.id === $('target').value); changed(); };
+  $('looks').append(...LOOKS.map(({ id, name }) => {
+    const el = document.createElement('div');
+    el.className = 'look';
+    el.append(
+      Object.assign(document.createElement('label'), { htmlFor: id, textContent: name }),
+      Object.assign(document.createElement('input'), { type: 'range', id, min: -100, max: 100, step: 1, value: 0, oninput: (e) => { look[id] = +e.target.value; changed(); } }),
+      Object.assign(document.createElement('output'), { id: `${id}text` }));
+    return el;
+  }));
+  $('unlook').onclick = () => { look = {}; changed(); };
   chips('speeds', SPEEDS, (o) => { speed = +o.id; video.playbackRate = speed; });
   chips('fits', FITS, (o) => { fit = o.id; });
   chips('paces', PACES, (o) => { pace = o.id; });
@@ -591,7 +659,7 @@
         let i = 0;
         for await (const s of sink.samplesAtTimestamps(times)) {
           if (mine.stop) { s?.close(); throw new Error('stop'); }
-          if (s) { s.draw(ctx, a.x, a.y, a.w, a.h, 0, 0, w, h); s.close(); }
+          if (s) { s.draw(ctx, a.x, a.y, a.w, a.h, 0, 0, w, h); s.close(); recolor(ctx); }
           sent.push(builder.add(ctx.getImageData(0, 0, w, h).data, delay));
           if (sent.length > 2) each(await sent.shift(), i++);
         }
