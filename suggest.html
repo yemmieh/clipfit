@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>Suggest a feature for Clipfit</title>
+<meta name="description" content="Tell us what Clipfit should do next.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff8db5' d='M0 0h32v32H0z'/%3E%3Cpath fill='%231737d1' d='M10 4h12v24H10z'/%3E%3Cpath fill='%23fff' d='M10 12h12v8H10z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Suggest a feature</h1>
+  <nav><a href="./">Back to Clipfit</a><a href="help.html">Help</a></nav>
+</header>
+<main class="page">
+  <section>
+    <p>What should Clipfit do that it doesn't yet? Check <a href="help.html">Help</a> first, in case it's already here.</p>
+    <label for="what">What would you like?</label>
+    <input id="what" maxlength="100" autocomplete="off" placeholder="Add captions to my video">
+    <label for="why">How would you use it? (optional)</label>
+    <textarea id="why" rows="5" maxlength="1500"></textarea>
+    <a id="send" class="main" href="https://github.com/yemmieh/clipfit/issues/new" target="_blank" rel="noopener">Continue on GitHub</a>
+    <p>This opens GitHub with your idea filled in. You need a free GitHub account, and what you post there is public.</p>
+    <p><a href="https://github.com/yemmieh/clipfit/issues">See what others have suggested</a></p>
+  </section>
+</main>
+<script src="suggest.js"></script>
+</body>
+</html>

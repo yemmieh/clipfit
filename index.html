@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data: blob:; media-src blob:; worker-src blob:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data: blob:; media-src blob:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'">
 <title>Clipfit</title>
-<meta name="claude:search" content="A video editor for social media. Pick a video from your phone, choose TikTok, Reels, Shorts, Status, Story, feed or X, crop it by dragging a box, trim it, cut out middle parts, and save an MP4, or make a GIF that fits a platform's size limit. A pink page with a large live preview. Also called a video cropper, resizer or video to GIF converter.">
-<meta name="description" content="Crop, trim and cut your video to fit TikTok, Reels, Shorts, WhatsApp Status and X, or turn it into a GIF that fits the size limit. Free, no upload, no watermark.">
+<meta name="claude:search" content="A video editor for social media. Pick a video from your phone, choose TikTok, Reels, Shorts, Status, Story, feed or X, crop it by dragging a box, trim it, cut out middle parts, change its speed, and save an MP4, or make a GIF that fits a platform's size limit. A pink page with a large live preview. Also called a video cropper, resizer or video to GIF converter.">
+<meta name="description" content="Crop, trim, cut, slow down or speed up your video to fit TikTok, Reels, Shorts, WhatsApp Status and X, or turn it into a GIF that fits the size limit. Free, no upload, no watermark.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff8db5' d='M0 0h32v32H0z'/%3E%3Cpath fill='%231737d1' d='M10 4h12v24H10z'/%3E%3Cpath fill='%23fff' d='M10 12h12v8H10z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -14,6 +14,7 @@
 <header>
   <h1>Clipfit</h1>
   <p>Make your video fit the app you're posting to. It's edited on your device and never uploaded.</p>
+  <nav><a href="help.html">Help</a><a href="suggest.html">Suggest a feature</a></nav>
 </header>
 <main>
   <div class="stage">
@@ -26,24 +27,39 @@
   </div>
   <div class="panel">
     <label class="pick"><input type="file" id="file" accept="video/*"><span id="picktext">Choose a video</span></label>
-    <fieldset><legend>What do you want?</legend><div id="kinds" class="chips three"></div></fieldset>
-    <fieldset><legend>Where is it going?</legend><div id="targets" class="chips"></div><p id="spec"></p></fieldset>
-    <fieldset><legend>Crop</legend>
-      <button type="button" id="crop">Crop the picture</button>
-      <div id="cropping" hidden><div id="shapes" class="chips"></div><p>Drag the box to move it. Drag a corner or edge to resize it.</p>
-        <div class="chips"><button type="button" id="cropped" class="main">Done</button><button type="button" id="uncrop">Remove crop</button></div></div>
-    </fieldset>
-    <fieldset id="fitting"><legend>Fill the empty space with</legend><div id="fits" class="chips three"></div></fieldset>
-    <fieldset id="trim" hidden><legend>Trim and cut</legend>
-      <div id="strip" aria-hidden="true"></div>
-      <div id="ends"></div>
-      <div id="cuts"></div>
-      <button type="button" id="addcut">Cut out a middle part</button>
-      <p id="length"></p><button type="button" id="shorten" hidden></button>
-    </fieldset>
-    <fieldset id="pace" hidden><legend>If it's too long for the size limit</legend><div id="paces" class="chips three"></div></fieldset>
+    <div id="setup">
+      <div id="kinds" class="chips three" role="group" aria-label="Video or GIF"></div>
+      <label for="target">Where is it going?</label>
+      <select id="target"></select>
+      <p id="spec"></p>
+    </div>
+    <div id="tools" hidden>
+      <details name="tools"><summary>Trim and cut <span id="cutnow"></span></summary>
+        <div id="strip" aria-hidden="true"></div>
+        <div id="ends"></div>
+        <div id="cuts"></div>
+        <button type="button" id="addcut">Cut out a middle part</button>
+      </details>
+      <details name="tools" id="crop"><summary>Crop <span id="cropnow"></span></summary>
+        <p>Drag the box over the video. Pull a corner or edge to resize it.</p>
+        <div id="shapes" class="chips" role="group" aria-label="Crop shape"></div>
+        <div class="chips"><button type="button" id="cropped" class="main">Done</button><button type="button" id="uncrop">Remove crop</button></div>
+      </details>
+      <details name="tools"><summary>Speed <span id="speednow"></span></summary>
+        <div id="speeds" class="chips" role="group" aria-label="Speed"></div>
+      </details>
+      <details name="tools" id="fitting"><summary>Empty space <span id="fitnow"></span></summary>
+        <p>The video doesn't fill this shape, so choose what goes around it. Crop it if you'd rather fill the screen.</p>
+        <div id="fits" class="chips three" role="group" aria-label="Fill the empty space with"></div>
+      </details>
+      <details name="tools" id="pace"><summary>Long GIF <span id="pacenow"></span></summary>
+        <p>This is too long to fit the size limit at normal speed.</p>
+        <div id="paces" class="chips three" role="group" aria-label="How to shorten it"></div>
+      </details>
+    </div>
+    <div id="warn" hidden><p id="over"></p><button type="button" id="shorten" hidden></button></div>
     <div class="go">
-      <button id="make" class="main" disabled>Make video</button>
+      <button id="make" class="main" hidden>Make video</button>
       <div id="working" hidden><progress id="bar" max="1" value="0"></progress><button id="cancel">Cancel</button></div>
       <div id="done" hidden><img id="gif" alt="The finished GIF" hidden><button id="share" class="main" hidden>Share to an app</button><button id="save" class="main">Save video</button></div>
       <p id="status" role="status"></p>
