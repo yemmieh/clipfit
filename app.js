@@ -1,26 +1,27 @@
 {
   const $ = (id) => document.getElementById(id);
   // max = seconds. Where published limits differ, this is the shorter, safer one.
+  // app = the logo it belongs to. short = its name next to the app's other kinds of post.
   const VIDEO = [
-    { id: 'tiktok', name: 'TikTok', w: 1080, h: 1920, max: 600 },
-    { id: 'reels', name: 'Instagram Reel', w: 1080, h: 1920, max: 180 },
-    { id: 'story', name: 'Instagram Story', w: 1080, h: 1920, max: 60 },
-    { id: 'feed', name: 'Instagram post', w: 1080, h: 1350, max: 180 },
-    { id: 'status', name: 'WhatsApp Status', w: 720, h: 1280, max: 90 },
-    { id: 'shorts', name: 'YouTube Short', w: 1080, h: 1920, max: 180 },
-    { id: 'facebook', name: 'Facebook Reel', w: 1080, h: 1920, max: 90 },
-    { id: 'x', name: 'X', w: 1280, h: 720, max: 140 },
-    { id: 'square', name: 'Square', w: 1080, h: 1080 },
-    { id: 'own', name: 'Keep my shape' },
+    { id: 'tiktok', app: 'tiktok', name: 'TikTok', w: 1080, h: 1920, max: 600 },
+    { id: 'reels', app: 'instagram', name: 'Instagram Reel', short: 'Reel', w: 1080, h: 1920, max: 180 },
+    { id: 'story', app: 'instagram', name: 'Instagram Story', short: 'Story', w: 1080, h: 1920, max: 60 },
+    { id: 'feed', app: 'instagram', name: 'Instagram post', short: 'Post', w: 1080, h: 1350, max: 180 },
+    { id: 'shorts', app: 'youtube', name: 'YouTube Short', w: 1080, h: 1920, max: 180 },
+    { id: 'status', app: 'whatsapp', name: 'WhatsApp Status', w: 720, h: 1280, max: 90 },
+    { id: 'facebook', app: 'facebook', name: 'Facebook Reel', w: 1080, h: 1920, max: 90 },
+    { id: 'x', app: 'x', name: 'X', w: 1280, h: 720, max: 140 },
+    { id: 'own', app: 'other', name: 'My shape', short: 'My shape' },
+    { id: 'square', app: 'other', name: 'Square', short: 'Square', w: 1080, h: 1080 },
   ];
   // mb = largest GIF the platform takes from a free account. X also limits frames and pixels.
   const GIF = [
-    { id: 'x-web', name: 'X website', mb: 15, frames: 350 },
-    { id: 'x-app', name: 'X phone app', mb: 5, frames: 350 },
-    { id: 'whatsapp', name: 'WhatsApp chat', mb: 16 },
-    { id: 'facebook-gif', name: 'Facebook', mb: 8 },
-    { id: 'discord', name: 'Discord', mb: 20 },
-    { id: 'small', name: 'Small file', mb: 1 },
+    { id: 'x-web', app: 'x', name: 'X website', mb: 15, frames: 350 },
+    { id: 'x-app', app: 'x', name: 'X phone app', mb: 5, frames: 350 },
+    { id: 'whatsapp', app: 'whatsapp', name: 'WhatsApp chat', mb: 16 },
+    { id: 'facebook-gif', app: 'facebook', name: 'Facebook', mb: 8 },
+    { id: 'discord', app: 'discord', name: 'Discord', mb: 20 },
+    { id: 'small', app: 'other', name: 'Small file', mb: 1 },
   ];
   const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4].map((n) => ({ id: String(n), name: `${n}×` }));
   const KINDS = [{ id: 'video', name: 'Video' }, { id: 'gif', name: 'GIF' }];
@@ -33,7 +34,10 @@
   const MAX_BYTES = 250e6; // each finished file is held in memory, and phones have little
   const MAX_TOTAL = 700e6;
 
-  const chosen = { video: VIDEO[0], gif: GIF[0] };
+  const PLACES = { video: VIDEO, gif: GIF };
+  const picks = { video: new Set(), gif: new Set() }; // everywhere it's going
+  const NONE = { video: VIDEO.find((t) => t.id === 'own'), gif: GIF[0] };
+  const chosen = { ...NONE }; // the one in the preview
   let kind = 'video';
   let fit = 'blur';
   let shape = 'free';
@@ -51,7 +55,7 @@
   let job = null;
   let results = null; // finished files: { file, label, seconds }
   let split = false;
-  const extras = new Set(); // ids of the other places to make the video for
+  let tool = ''; // id of the open tool
   let url = '';
   let downloads = null; // only set when the page runs inside Claude, where plain downloads are blocked
 
@@ -152,32 +156,7 @@
     };
   }
 
-  const sample = canvas(1280, 720);
-  {
-    const c = sample.getContext('2d');
-    const shape = (color, points) => { c.fillStyle = color; c.beginPath(); for (const [x, y] of points) c.lineTo(x, y); c.fill(); };
-    const disc = (color, x, y, r) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
-    const sky = c.createLinearGradient(0, 0, 0, 480);
-    sky.addColorStop(0, '#1f8fd0'); sky.addColorStop(1, '#ffd9a0');
-    c.fillStyle = sky; c.fillRect(0, 0, 1280, 720);
-    disc('#fff3c9', 930, 250, 78);
-    shape('#6b8fb5', [[0, 400], [210, 250], [390, 370], [560, 280], [800, 420], [1050, 310], [1280, 400], [1280, 480], [0, 480]]);
-    c.fillStyle = '#137a94'; c.fillRect(0, 440, 1280, 130);
-    c.fillStyle = '#ffe9b8'; for (let i = 0; i < 6; i++) c.fillRect(930 - 70 + i * 9, 452 + i * 17, 140 - i * 18, 5);
-    shape('#f0c98a', [[0, 560], [420, 530], [900, 570], [1280, 540], [1280, 720], [0, 720]]);
-    c.lineWidth = 9; c.strokeStyle = '#23060f'; c.lineCap = c.lineJoin = 'round';
-    for (const x of [545, 745]) { c.beginPath(); c.arc(x, 560, 66, 0, 7); c.stroke(); }
-    c.strokeStyle = '#e02463'; c.lineWidth = 12; c.beginPath();
-    for (const [x, y] of [[545, 560], [600, 465], [705, 465], [640, 562], [545, 560]]) c.lineTo(x, y);
-    c.moveTo(600, 465); c.lineTo(640, 562); c.moveTo(745, 560); c.lineTo(700, 440); c.lineTo(728, 428); c.stroke();
-    c.strokeStyle = '#1737d1'; c.lineWidth = 32; c.beginPath(); c.moveTo(600, 440); c.lineTo(655, 490); c.lineTo(640, 555); c.stroke();
-    c.strokeStyle = '#fff'; c.lineWidth = 46; c.beginPath(); c.moveTo(600, 430); c.lineTo(645, 330); c.stroke();
-    c.strokeStyle = '#7a4527'; c.lineWidth = 18; c.beginPath(); c.moveTo(648, 335); c.lineTo(690, 390); c.lineTo(722, 425); c.stroke();
-    disc('#7a4527', 668, 272, 34);
-    c.fillStyle = '#e02463'; c.beginPath(); c.arc(666, 264, 38, Math.PI, 0); c.fill();
-  }
-
-  const picture = () => (file && video.videoWidth ? { el: video, W: video.videoWidth, H: video.videoHeight } : { el: sample, W: 1280, H: 720 });
+  const picture = () => (file && video.videoWidth ? { el: video, W: video.videoWidth, H: video.videoHeight } : { el: null, W: 1280, H: 720 });
   const area = () => { const { W, H } = picture(); return crop || { x: 0, y: 0, w: W, h: H }; };
   const even = (n) => Math.max(2, Math.round(n / 2) * 2);
   const parts = () => Core.keptParts(from, to, cuts);
@@ -190,7 +169,7 @@
   }
 
   const seconds = () => Core.total(parts()) / speed;
-  const targets = () => [chosen.video, ...VIDEO.filter((t) => extras.has(t.id) && t !== chosen.video)];
+  const targets = () => PLACES[kind].filter((t) => picks[kind].has(t));
   const tooLong = () => targets().filter((t) => t.max && seconds() > t.max + 0.05);
   const list = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 
@@ -212,10 +191,10 @@
   let frame, frameSize;
   function draw() {
     const { el, W, H } = picture();
-    if (el === video && video.readyState < 2) return;
+    if (!el || video.readyState < 2) return;
     const a = editing ? { x: 0, y: 0, w: W, h: H } : area();
     frame(view.getContext('2d'), a.w, a.h, (c, x, y, w, h) => c.drawImage(el, a.x, a.y, a.w, a.h, x, y, w, h), fit);
-    if (!editing) Words.draw(view.getContext('2d'), texts, video.currentTime, length(), $('wording').open ? picked : null);
+    if (!editing) Words.draw(view.getContext('2d'), texts, video.currentTime, length(), tool === 'wording' ? picked : null);
   }
 
   function drawBox() {
@@ -241,17 +220,34 @@
     const t = chosen[kind];
     const press = (id, on) => { for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.id === on); };
     press('kinds', kind); press('fits', fit); press('shapes', shape); press('paces', pace); press('speeds', String(speed));
-    if ($('target').dataset.kind !== kind) {
-      $('target').dataset.kind = kind;
-      $('target').replaceChildren(...(gif ? GIF : VIDEO).map((o) => new Option(gif ? `${o.name}, up to ${o.mb} MB` : o.name, o.id)));
-    }
-    $('target').value = t.id;
     const open = !!file && !!$('ends').dataset.max;
     const len = seconds();
     const a = area();
     const name = (list, id) => list.find((o) => o.id === id).name;
-    $('spec').textContent = gif ? "TikTok, Instagram, YouTube and WhatsApp Status don't take GIFs. Use Video for those."
-      : `${out.w} × ${out.h}${t.w ? '' : ', the shape of your video or crop'}${t.max ? `, up to ${words(t.max)}` : ''}`;
+    const going = targets();
+    const mb = (x) => `${x.name} (${x.mb} MB)`;
+    $('spec').textContent = !going.length ? `Tap every app you'll post to.${gif ? " TikTok, Instagram, YouTube and WhatsApp Status don't take GIFs." : ''}`
+      : gif ? `${list(going.map(mb))}.`
+        : going.length > 1 ? `${list(going.map((x) => x.name))}.`
+          : `${t.name}: ${out.w} × ${out.h}${t.max ? `, up to ${words(t.max)}` : ''}.`;
+    for (const b of $('apps').children) {
+      const own = PLACES[kind].filter((x) => x.app === b.dataset.app);
+      b.hidden = !own.length;
+      b.setAttribute('aria-pressed', own.some((x) => picks[kind].has(x)));
+    }
+    for (const g of $('formats').children) {
+      g.hidden = g.dataset.kind !== kind || !going.some((x) => x.app === g.dataset.app);
+      for (const b of g.children) b.setAttribute('aria-pressed', going.some((x) => x.id === b.dataset.id));
+    }
+    // One preview button for each different shape.
+    const shapesToShow = open && !gif ? plans().filter((g, i, all) => all.findIndex((x) => x.w === g.w && x.h === g.h) === i) : [];
+    $('peeks').hidden = shapesToShow.length < 2;
+    $('peeks').replaceChildren('Preview', ...shapesToShow.map((g) => {
+      const same = going.filter((x) => { const o = outSize(x); return o.w === g.w && o.h === g.h; });
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `${same[0].name}${same.length > 1 ? ` + ${same.length - 1}` : ''}`, onclick: () => { chosen.video = same[0]; update(); $('peeks').querySelector('[aria-pressed=true]').focus(); } });
+      b.setAttribute('aria-pressed', same.includes(t));
+      return b;
+    }));
     $('cutnow').textContent = `${clock(len)}${cuts.length ? `, ${cuts.length} cut${cuts.length > 1 ? 's' : ''}` : ''}`;
     $('cropnow').textContent = !crop ? 'Off' : shape === 'free' ? 'On' : shape;
     $('speednow').textContent = speed === 1 ? 'Normal' : `${speed}×`;
@@ -261,12 +257,14 @@
     for (const l of LOOKS) { const v = look[l.id] || 0; $(l.id).value = v; $(`${l.id}text`).textContent = v > 0 ? `+${v}` : v; }
     $('fitnow').textContent = name(FITS, fit);
     $('pacenow').textContent = name(PACES, pace);
-    $('tools').hidden = !open;
-    $('fitting').hidden = gif || targets().every((x) => { const o = outSize(x); return Math.abs(a.w / a.h - o.w / o.h) < 0.01; });
-    $('also').hidden = gif;
-    [...$('extras').children].forEach((b) => { b.hidden = b.dataset.id === t.id; b.setAttribute('aria-pressed', extras.has(b.dataset.id)); });
-    $('alsonow').textContent = targets().length > 1 ? `${targets().length - 1} more` : 'None';
-    $('pace').hidden = !gif || !open || !gifPlan(0.3).long;
+    view.hidden = !open;
+    $('add').hidden = open;
+    $('play').hidden = $('swap').hidden = !open;
+    const button = (id) => $('tools').querySelector(`[data-tool=${id}]`);
+    for (const b of $('tools').children) b.disabled = !open;
+    button('fitting').hidden = gif || !open || going.every((x) => { const o = outSize(x); return Math.abs(a.w / a.h - o.w / o.h) < 0.01; });
+    button('pace').hidden = !gif || !open || !gifPlan(0.3).long;
+    if (tool && button(tool).hidden) showTool('');
     const long = open && !gif ? tooLong() : [];
     const empty = open && len < 0.1;
     const shortest = Math.min(...long.map((x) => x.max));
@@ -277,20 +275,19 @@
     $('split').hidden = $('shorten').hidden = !long.length;
     $('split').textContent = split ? "Don't split" : 'Split into parts';
     $('shorten').textContent = `Shorten to ${words(shortest)}`;
-    const count = open && !gif && !empty ? plans().reduce((n, g) => n + g.pieces.length, 0) : 1;
-    $('make').textContent = gif ? 'Make GIF' : count > 1 ? `Make ${count} videos` : 'Make video';
-    $('make').hidden = !open || !!results;
-    $('make').disabled = empty || !!job;
+    const count = !open || empty ? 1 : gif ? going.length : plans().reduce((n, g) => n + g.pieces.length, 0);
+    $('make').textContent = open && !going.length ? 'Pick an app first' : count > 1 ? `Make ${count} ${gif ? 'GIFs' : 'videos'}` : gif ? 'Make GIF' : 'Make video';
+    $('make').hidden = !!results;
+    $('make').disabled = !open || !going.length || empty || !!job;
     // While a file is being made everything stays in view, but only Cancel responds.
-    $('controls').inert = document.querySelector('.stage').inert = !!job;
+    $('controls').inert = $('warn').inert = document.querySelector('.stage').inert = !!job;
     drawStrip();
     for (const r of document.querySelectorAll('.cut')) r.refresh();
     drawBox();
     draw();
   }
 
-  const gifPlan = (cost, fps) => {
-    const { mb, frames } = chosen.gif;
+  const gifPlan = (cost, fps, { mb, frames } = targets().reduce((m, t) => (t.mb < m.mb ? t : m), chosen.gif)) => {
     const a = area();
     return Core.planGif({ seconds: Core.total(parts()) / speed, W: Math.round(a.w), H: Math.round(a.h), fps, bytes: mb * 1e6 * 0.98, cost, keepSpeed: pace === 'keep', maxFrames: frames });
   };
@@ -394,9 +391,8 @@
     video.pause();
     pick(t);
   };
-  $('wording').ontoggle = () => { document.querySelector('.frame').classList.toggle('placing', $('wording').open); draw(); };
   view.onpointerdown = (e) => {
-    if (!$('wording').open || job || !texts.length) return;
+    if (tool !== 'wording' || job || !texts.length) return;
     const r = view.getBoundingClientRect();
     const at = (m) => [(m.clientX - r.left) / r.width, (m.clientY - r.top) / r.height];
     const [x, y] = at(e);
@@ -466,16 +462,33 @@
     const k = picture().W / 100;
     moveBox(crop, e.shiftKey ? 'se' : 'move', dx * k, dy * k);
   };
-  // The crop box shows while its section is open.
-  $('crop').ontoggle = () => {
-    if ($('crop').open === editing || job || !file) return;
-    editing = $('crop').open;
-    if (editing && !crop) { const { W, H } = picture(); crop = shape === 'free' ? { x: W * 0.1, y: H * 0.1, w: W * 0.8, h: H * 0.8 } : Core.fitBox(W, H, ratio()); }
-    changed();
-    if (editing) view.scrollIntoView({ block: 'nearest' });
-  };
-  $('cropped').onclick = () => { $('crop').open = false; };
-  $('uncrop').onclick = () => { editing = false; crop = null; shape = 'free'; $('crop').open = false; changed(); };
+  // A tool takes the place of the tool buttons. The crop box shows while Crop is open.
+  let offered = {};
+  function showTool(id) {
+    if (id === tool) return;
+    const last = tool;
+    const was = editing;
+    tool = id;
+    editing = id === 'crop' && !!file;
+    if (!editing && crop === offered) crop = null; // looked at the box but didn't touch it
+    if (editing && !crop) { const { W, H } = picture(); offered = crop = shape === 'free' ? { x: W * 0.1, y: H * 0.1, w: W * 0.8, h: H * 0.8 } : Core.fitBox(W, H, ratio()); }
+    for (const el of document.querySelectorAll('.tool')) el.hidden = el.id !== id;
+    $('home').hidden = !!id;
+    $('toolbar').hidden = !id;
+    document.querySelector('main').classList.toggle('using', !!id);
+    document.querySelector('.frame').classList.toggle('placing', id === 'wording');
+    const button = (name) => $('tools').querySelector(`[data-tool=${name}]`);
+    if (id) $('toolname').textContent = button(id).querySelector('b').textContent;
+    if (was !== editing) changed(); else update();
+    (id ? $('toolname') : button(last)).focus({ preventScroll: true });
+    if (id) document.querySelector('.stage').scrollIntoView({ block: 'nearest' });
+  }
+  // The phone's own back button closes a tool instead of leaving the page.
+  history.replaceState(null, '');
+  addEventListener('popstate', () => { if (job) history.pushState({ tool }, ''); else showTool(''); });
+  for (const b of $('tools').children) b.onclick = () => { history.pushState({ tool: b.dataset.tool }, ''); showTool(b.dataset.tool); };
+  $('back').onclick = () => { if (history.state?.tool) history.back(); else showTool(''); };
+  $('uncrop').onclick = () => { crop = null; shape = 'free'; $('back').click(); };
 
   // Any change makes the finished file out of date.
   function changed() {
@@ -488,7 +501,7 @@
 
   function reset() {
     crop = null;
-    editing = false;
+    showTool('');
     cuts = [];
     split = false;
     texts = [];
@@ -499,7 +512,6 @@
     look = {};
     shape = 'free';
     delete $('ends').dataset.max;
-    for (const d of document.querySelectorAll('details')) d.open = false;
   }
 
   function fail(message) {
@@ -507,14 +519,11 @@
     reset();
     video.pause();
     video.removeAttribute('src');
-    $('play').hidden = true;
-    $('note').hidden = false;
-    $('picktext').textContent = 'Choose a video';
-    $('picktext').parentElement.classList.remove('has');
     changed();
     $('status').textContent = message;
   }
 
+  $('swap').onclick = () => $('file').click();
   $('file').onchange = () => {
     const f = $('file').files[0];
     $('file').value = '';
@@ -526,9 +535,6 @@
     $('play').textContent = 'Play'; // loading drops the pause event
     video.src = url;
     video.load();
-    $('picktext').textContent = `${f.name.length > 28 ? f.name.slice(0, 25) + '…' : f.name} (change)`;
-    $('picktext').parentElement.classList.add('has');
-    $('note').hidden = true;
     reset();
     changed();
     $('status').textContent = 'Opening your video…';
@@ -547,7 +553,6 @@
     from = 0;
     to = d;
     buildRows();
-    $('play').hidden = false;
     video.currentTime = 0.001; // Android shows no first frame until something seeks
     changed();
   }
@@ -593,7 +598,29 @@
     return b;
   }));
   chips('kinds', KINDS, (o) => { kind = o.id; });
-  $('target').onchange = () => { chosen[kind] = (kind === 'gif' ? GIF : VIDEO).find((o) => o.id === $('target').value); changed(); };
+  function toggle(t) {
+    const set = picks[kind];
+    if (!set.delete(t)) { set.add(t); chosen[kind] = t; } else if (chosen[kind] === t) chosen[kind] = targets().at(-1) || NONE[kind];
+  }
+  for (const b of $('apps').children) {
+    b.onclick = () => {
+      const own = PLACES[kind].filter((t) => t.app === b.dataset.app);
+      const on = own.filter((t) => picks[kind].has(t));
+      (on.length ? on : own.slice(0, 1)).forEach(toggle);
+      changed();
+    };
+    // Apps with more than one kind of post get a row to choose from.
+    for (const k of ['video', 'gif']) {
+      const own = PLACES[k].filter((t) => t.app === b.dataset.app);
+      if (own.length < 2) continue;
+      const row = Object.assign(document.createElement('div'), { id: `${b.dataset.app}-${k}`, className: 'chips' });
+      Object.assign(row.dataset, { app: b.dataset.app, kind: k });
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', `${b.title}: what to make`);
+      $('formats').append(row);
+      chips(row.id, own.map((t) => ({ ...t, name: t.short || t.name })), (o) => toggle(own.find((t) => t.id === o.id)));
+    }
+  }
   $('looks').append(...LOOKS.map(({ id, name }) => {
     const el = document.createElement('div');
     el.className = 'look';
@@ -605,7 +632,6 @@
   }));
   $('unlook').onclick = () => { look = {}; changed(); };
   chips('speeds', SPEEDS, (o) => { speed = +o.id; video.playbackRate = speed; });
-  chips('extras', VIDEO, (o) => { if (!extras.delete(o.id)) extras.add(o.id); });
   chips('fits', FITS, (o) => { fit = o.id; });
   chips('paces', PACES, (o) => { pace = o.id; });
   chips('shapes', SHAPES, (o) => { shape = o.id; const { W, H } = picture(); crop = Core.fitBox(W, H, ratio(), crop); });
@@ -789,8 +815,8 @@
     };
   }
 
-  async function makeGif(mine) {
-    const { id, mb } = chosen.gif;
+  async function makeGif(mine, place, count) {
+    const { id, mb } = place;
     const a = area();
     const keep = parts();
     const seconds = Core.total(keep);
@@ -830,7 +856,7 @@
       const MIDDLE = 0.3;
       let cost = 0.35;
       for (let go = 0; go < 2; go++) {
-        const p = gifPlan(cost, fps);
+        const p = gifPlan(cost, fps, place);
         if (p.frames < 3) break;
         let sum = 0;
         let before = 0;
@@ -848,14 +874,14 @@
       let best = null;
       let full = false;
       for (let go = 0; go < 4; go++) {
-        const p = gifPlan(cost, fps);
+        const p = gifPlan(cost, fps, place);
         builder.start({ w: p.w, h: p.h, frames: p.frames, budget: aim, k: MIDDLE });
         let size = 0;
         let quality = 0;
         await build(Array.from({ length: p.frames }, (_, i) => at(i * stepOf(p))), p.w, p.h, p.delay, (r, i) => {
           size = r.size;
           quality += r.k / p.frames;
-          progress(go ? 'Improving your GIF' : 'Making your GIF', (i + 1) / p.frames);
+          progress(`${go ? 'Improving' : 'Making'} ${count || 'your GIF'}`, (i + 1) / p.frames);
         });
         const { bytes } = await builder.finish();
         if (bytes.length <= limit && (!best || bytes.length > best.data.length)) best = { data: bytes, p };
@@ -870,11 +896,18 @@
       const how = [`${q.w} × ${q.h}`, `${(100 / q.delay).toFixed(100 / q.delay < 3 ? 1 : 0)} frames a second`];
       if (q.speed > 1.05) how.push(`sped up ${q.speed.toFixed(1)}× to fit`);
       const small = full && data.length < limit * 0.9 ? " That's this clip's full quality, so it doesn't need the whole limit." : '';
-      return { files: [{ file: new File([data], `clip4social-${id}.gif`, { type: 'image/gif' }) }], note: ` ${how.join(', ')}.${small}` };
+      return { file: new File([data], `clip4social-${id}.gif`, { type: 'image/gif' }), label: `${place.name}: ${how.join(', ')}`, seconds: (p => (p.frames * p.delay) / 100)(q), note: ` ${how.join(', ')}.${small}` };
     } finally {
       builder.close();
       input.dispose?.();
     }
+  }
+
+  async function makeGifs(mine) {
+    const files = [];
+    const all = targets();
+    for (const t of all) files.push(await makeGif(mine, t, all.length > 1 ? `GIF ${files.length + 1} of ${all.length}` : ''));
+    return { files, note: all.length > 1 ? '' : files[0].note };
   }
 
   $('make').onclick = async () => {
@@ -891,7 +924,7 @@
     try { lock = await navigator.wakeLock?.request('screen'); } catch { /* the screen may dim, nothing else changes */ }
     let made, message;
     try {
-      made = kind === 'gif' ? await makeGif(mine) : await makeVideos(mine);
+      made = kind === 'gif' ? await makeGifs(mine) : await makeVideos(mine);
     } catch (e) {
       message = mine.stop ? 'Cancelled.' : SAY[e.message] || 'Something went wrong while making it. Try a shorter part of it.';
       if (!mine.stop) console.error(e);
@@ -911,7 +944,7 @@
     $('share').hidden = !canShare(files) || (many && !made.together);
     $('share').textContent = many ? 'Share all to an app' : 'Share to an app';
     $('save').textContent = many ? `Save all ${files.length}` : gif ? 'Save GIF' : 'Save video';
-    if (gif) {
+    if (gif && !many) {
       if ($('gif').src) URL.revokeObjectURL($('gif').src);
       $('gif').src = URL.createObjectURL(files[0]);
       $('gif').hidden = false;
@@ -924,7 +957,8 @@
       return li;
     }));
     const size = files.reduce((n, f) => n + f.size, 0) / 1e6;
-    $('status').textContent = `Ready: ${many ? `${files.length} videos, ` : ''}${size.toFixed(1)} MB.${made.note}`;
+    $('status').textContent = `Ready: ${many ? `${files.length} ${gif ? 'GIFs' : 'videos'}, ` : ''}${size.toFixed(1)} MB.${made.note}`;
+    document.querySelector('.go').scrollIntoView({ block: 'nearest' });
   };
   $('cancel').onclick = () => { if (job) { job.stop = true; job.conversion?.cancel().catch(() => {}); } };
 

@@ -20,4 +20,6 @@ When a file is added, list it in `sw.js` so the site still works offline.
 
 - `vendor/gifenc.js`: [gifenc](https://github.com/mattdesl/gifenc) 1.0.3, MIT
 
+App logos in `index.html` are from [Simple Icons](https://simpleicons.org) 16.41.0. The logos are trademarks of their owners.
+
 Their licenses are in `vendor/licenses`.
